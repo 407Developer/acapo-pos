@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
-import { ShoppingCart, DollarSign, Package, TrendingUp, AlertCircle, CheckCircle } from 'lucide-react';
+import { ShoppingCart, DollarSign, Package, TrendingUp, AlertCircle, CheckCircle, User, History } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
 
 type Account = {
@@ -20,6 +20,20 @@ type Product = {
   stock_quantity: number;
 };
 
+type TransactionItem = {
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+};
+
+type Transaction = {
+  id: string;
+  customer_name: string;
+  created_at: string;
+  items: TransactionItem[];
+  total: number;
+};
+
 type LedgerEntry = {
   id: string;
   account_id: string;
@@ -33,14 +47,19 @@ export default function Home() {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [ledgerEntries, setLedgerEntries] = useState<LedgerEntry[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState<string>('');
-  const [quantity, setQuantity] = useState<number>(1);
-  const [loading, setLoading] = useState(false);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+
+  const [selectedProduct, setSelectedProduct] = useState('');
+  const [quantity, setQuantity] = useState('1');
+  const [customerName, setCustomerName] = useState('');
+
+  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [expenseLoading, setExpenseLoading] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const [expenseCategory, setExpenseCategory] = useState('');
   const [expenseDescription, setExpenseDescription] = useState('');
-  const [expenseAmount, setExpenseAmount] = useState<number>(0);
+  const [expenseAmount, setExpenseAmount] = useState('');
 
   async function fetchAccounts() {
     const { data } = await supabase.from('accounts').select('*');
@@ -61,35 +80,85 @@ export default function Home() {
     if (data) setLedgerEntries(data);
   }
 
-  const fetchData = useCallback(async () => {
-    await Promise.all([fetchAccounts(), fetchProducts(), fetchLedgerEntries()]);
-  }, []);
+  async function fetchTransactions() {
+    const { data: txRows, error: txErr } = await supabase
+      .from('transactions')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(50);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    async function run() {
-      await fetchData();
-    }
-    run();
-    const interval = setInterval(run, 5000);
-    return () => {
-      clearInterval(interval);
-      controller.abort();
-    };
-  }, [fetchData]);
+    if (txErr || !txRows) return;
 
-  async function handleCheckout() {
-    if (!selectedProduct || quantity <= 0) {
-      setMessage({ type: 'error', text: 'Please select a product and valid quantity' });
+    const txIds = txRows.map((t) => t.id);
+    if (txIds.length === 0) {
+      setTransactions([]);
       return;
     }
 
-    setLoading(true);
+    const { data: itemRows } = await supabase
+      .from('transaction_items')
+      .select('*')
+      .in('transaction_id', txIds);
+
+    const itemsByTx: Record<string, TransactionItem[]> = {};
+    if (itemRows) {
+      for (const item of itemRows) {
+        if (!itemsByTx[item.transaction_id]) itemsByTx[item.transaction_id] = [];
+        itemsByTx[item.transaction_id].push({
+          product_name: item.product_name,
+          quantity: item.quantity,
+          unit_price: item.unit_price,
+        });
+      }
+    }
+
+    const grouped: Transaction[] = txRows.map((tx) => {
+      const items = itemsByTx[tx.id] || [];
+      const total = items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
+      return { id: tx.id, customer_name: tx.customer_name, created_at: tx.created_at, items, total };
+    });
+
+    setTransactions(grouped);
+  }
+
+  const refreshDynamic = useCallback(async () => {
+    await Promise.all([fetchAccounts(), fetchLedgerEntries(), fetchTransactions()]);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function init() {
+      await fetchProducts();
+      await refreshDynamic();
+    }
+    init();
+    const interval = setInterval(async () => {
+      if (!cancelled) await refreshDynamic();
+    }, 5000);
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [refreshDynamic]);
+
+  async function handleCheckout() {
+    const qty = parseInt(quantity);
+    if (!selectedProduct || isNaN(qty) || qty <= 0) {
+      setMessage({ type: 'error', text: 'Please select a product and valid quantity' });
+      return;
+    }
+    if (!customerName.trim()) {
+      setMessage({ type: 'error', text: 'Customer name is required' });
+      return;
+    }
+
+    setCheckoutLoading(true);
     setMessage(null);
 
     const { error } = await supabase.rpc('process_checkout', {
       p_product_id: selectedProduct,
-      p_quantity: quantity,
+      p_quantity: qty,
+      p_customer_name: customerName.trim(),
     });
 
     if (error) {
@@ -97,25 +166,27 @@ export default function Home() {
     } else {
       setMessage({ type: 'success', text: 'Checkout processed successfully!' });
       setSelectedProduct('');
-      setQuantity(1);
-      await fetchData();
+      setQuantity('1');
+      setCustomerName('');
+      await Promise.all([fetchProducts(), refreshDynamic()]);
     }
-    setLoading(false);
+    setCheckoutLoading(false);
   }
 
   async function handleExpense() {
-    if (!expenseCategory || !expenseDescription || expenseAmount <= 0) {
+    const amt = parseFloat(expenseAmount);
+    if (!expenseCategory || !expenseDescription || isNaN(amt) || amt <= 0) {
       setMessage({ type: 'error', text: 'Please fill all expense fields with valid values' });
       return;
     }
 
-    setLoading(true);
+    setExpenseLoading(true);
     setMessage(null);
 
     const { error } = await supabase.rpc('record_expense_entry', {
       p_category: expenseCategory,
       p_description: expenseDescription,
-      p_amount: expenseAmount,
+      p_amount: amt,
     });
 
     if (error) {
@@ -124,10 +195,24 @@ export default function Home() {
       setMessage({ type: 'success', text: 'Expense recorded successfully!' });
       setExpenseCategory('');
       setExpenseDescription('');
-      setExpenseAmount(0);
-      await fetchData();
+      setExpenseAmount('');
+      await refreshDynamic();
     }
-    setLoading(false);
+    setExpenseLoading(false);
+  }
+
+  function groupByDate(txs: Transaction[]) {
+    const groups: Record<string, Transaction[]> = {};
+    for (const tx of txs) {
+      const date = new Date(tx.created_at).toLocaleDateString('en-NG', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      });
+      if (!groups[date]) groups[date] = [];
+      groups[date].push(tx);
+    }
+    return groups;
   }
 
   const accountColors: Record<string, string> = {
@@ -143,6 +228,8 @@ export default function Home() {
     ACC_2B: <TrendingUp className="w-5 h-5" />,
     ACC_3: <AlertCircle className="w-5 h-5" />,
   };
+
+  const groupedTransactions = groupByDate(transactions);
 
   return (
     <div className="min-h-screen bg-gray-50 p-6">
@@ -187,7 +274,17 @@ export default function Home() {
             <ShoppingCart className="w-5 h-5" />
             POS Checkout
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+              <input
+                type="text"
+                value={customerName}
+                onChange={(e) => setCustomerName(e.target.value)}
+                placeholder="e.g. Mr. Doe"
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Product</label>
               <select
@@ -203,26 +300,28 @@ export default function Home() {
                 ))}
               </select>
             </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
               <input
                 type="number"
                 min="1"
                 value={quantity}
-                onChange={(e) => setQuantity(parseInt(e.target.value) || 1)}
+                onChange={(e) => setQuantity(e.target.value)}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
             <div className="flex items-end">
               <button
                 onClick={handleCheckout}
-                disabled={loading}
+                disabled={checkoutLoading}
                 className={twMerge(
                   'w-full bg-blue-600 text-white px-6 py-2 rounded-lg font-medium transition-colors',
-                  loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-700'
+                  checkoutLoading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-700'
                 )}
               >
-                {loading ? 'Processing...' : 'Process Sale'}
+                {checkoutLoading ? 'Processing...' : 'Process Sale'}
               </button>
             </div>
           </div>
@@ -261,24 +360,73 @@ export default function Home() {
                 type="number"
                 min="0"
                 step="0.01"
-                value={expenseAmount || ''}
-                onChange={(e) => setExpenseAmount(parseFloat(e.target.value) || 0)}
+                value={expenseAmount}
+                onChange={(e) => setExpenseAmount(e.target.value)}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
             <div className="flex items-end">
               <button
                 onClick={handleExpense}
-                disabled={loading}
+                disabled={expenseLoading}
                 className={twMerge(
                   'w-full bg-orange-600 text-white px-6 py-2 rounded-lg font-medium transition-colors',
-                  loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-orange-700'
+                  expenseLoading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-orange-700'
                 )}
               >
-                {loading ? 'Recording...' : 'Record Expense'}
+                {expenseLoading ? 'Recording...' : 'Record Expense'}
               </button>
             </div>
           </div>
+        </div>
+
+        {/* Purchase History */}
+        <div className="bg-white rounded-xl shadow-md p-6 mb-8">
+          <h2 className="text-xl font-semibold text-gray-900 mb-6 flex items-center gap-2">
+            <History className="w-5 h-5" />
+            Purchase History
+          </h2>
+          {Object.keys(groupedTransactions).length === 0 ? (
+            <p className="text-gray-500 text-center py-8">No transactions yet</p>
+          ) : (
+            <div className="space-y-6">
+              {Object.entries(groupedTransactions).map(([date, txs]) => (
+                <div key={date}>
+                  <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wide mb-3">{date}</h3>
+                  <div className="space-y-3">
+                    {txs.map((tx) => (
+                      <div key={tx.id} className="border border-gray-200 rounded-lg p-4">
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-2">
+                            <User className="w-4 h-4 text-gray-400" />
+                            <span className="font-semibold text-gray-900">{tx.customer_name}</span>
+                          </div>
+                          <span className="font-bold text-gray-900">
+                            ₦{tx.total.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {tx.items.map((item, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center gap-1 bg-gray-100 text-gray-700 text-sm px-3 py-1 rounded-full"
+                            >
+                              {item.quantity}x {item.product_name}
+                              <span className="text-gray-400">·</span>
+                              <span className="text-gray-500">₦{(item.unit_price * item.quantity).toLocaleString()}</span>
+                            </span>
+                          ))}
+                        </div>
+                        <p className="text-xs text-gray-400 mt-2">
+                          {new Date(tx.created_at).toLocaleTimeString()}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Ledger Entries */}
