@@ -1,0 +1,9 @@
+.git
+node_modules
+.next
+.next-*
+.vercel
+.env
+.env.*
+*.tsbuildinfo
+coverage

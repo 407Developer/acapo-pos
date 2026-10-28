@@ -6,6 +6,25 @@ Import `407Developer/acapo-pos` into Vercel. This repository's root is the Next.
 
 Use a separate Supabase project and Paystack test keys for Preview deployments. Do not point previews at the production financial database. GitHub Actions verifies lint, TypeScript, Vitest, and build before a production rollout.
 
+## Separate CLI account for this project
+
+Acapo uses the Vercel project `acapo-pos` under `kelvins-projects-7219662f`.
+Its CLI login is stored separately in `$HOME/.config/vercel-acapo`. Pass that
+profile and team explicitly so the machine's default Vercel account is never used:
+
+```sh
+env -u VERCEL_TOKEN npx --yes vercel@65.4.0 whoami \
+  --global-config "$HOME/.config/vercel-acapo"
+
+env -u VERCEL_TOKEN npx --yes vercel@65.4.0 deploy --prod \
+  --project acapo-pos --scope kelvins-projects-7219662f \
+  --global-config "$HOME/.config/vercel-acapo"
+```
+
+The `.vercelignore` file excludes local environment files and all local Next.js
+build directories from source uploads. Production credentials are configured in
+Vercel's environment settings, not uploaded as files.
+
 ## Environment variables
 
 Configure these for each applicable Vercel environment, then redeploy:
