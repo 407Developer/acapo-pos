@@ -20,6 +20,9 @@ CREATE TABLE IF NOT EXISTS transaction_items (
 ALTER TABLE transactions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE transaction_items ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Allow anon full access" ON transactions;
+DROP POLICY IF EXISTS "Allow anon full access" ON transaction_items;
+
 CREATE POLICY "Allow anon full access" ON transactions FOR ALL USING (true) WITH CHECK (true);
 CREATE POLICY "Allow anon full access" ON transaction_items FOR ALL USING (true) WITH CHECK (true);
 
