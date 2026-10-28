@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
+import { verifyBrowserSession } from '@/lib/session';
 import { twMerge } from 'tailwind-merge';
 import { Button, PageSkeleton } from '@/components/Loading';
 import {
@@ -55,6 +56,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [checking, setChecking] = useState(true);
   const [authed, setAuthed] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
   const isPublic = publicPaths.some((p) => pathname.startsWith(p));
@@ -74,22 +76,30 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     let active = true;
 
     async function check() {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!active) return;
-      setAuthed(!!session);
-      setChecking(false);
-
-      if (!session) router.replace('/login');
+      try {
+        const valid = await verifyBrowserSession(supabase.auth);
+        if (!active) return;
+        setAuthed(valid);
+        setAuthError('');
+        if (!valid) router.replace('/login');
+      } catch {
+        if (active)
+          setAuthError(
+            'Could not verify your session. Check your connection and try again.',
+          );
+      } finally {
+        if (active) setChecking(false);
+      }
     }
 
     check();
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      setAuthed(!!session);
-      if (!session) router.replace('/login');
+      if (!session) {
+        setAuthed(false);
+        router.replace('/login');
+      }
     });
 
     return () => {
@@ -111,6 +121,22 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
   if (checking) {
     return <PageSkeleton />;
+  }
+
+  if (authError) {
+    return (
+      <div className="p-6">
+        <p role="alert" className="mb-4">
+          {authError}
+        </p>
+        <Button
+          className="border rounded-lg px-4 py-3"
+          onClick={() => window.location.reload()}
+        >
+          Retry connection
+        </Button>
+      </div>
+    );
   }
 
   if (!authed) {
