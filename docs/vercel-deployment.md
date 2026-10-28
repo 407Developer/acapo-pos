@@ -1,5 +1,9 @@
 # Deploy Acapo to Vercel
 
+Production URL: https://acapo-pos.vercel.app
+
+Deployed under `kelvins-projects-7219662f/acapo-pos`. Paystack currently uses test keys.
+
 ## Project settings
 
 Import `407Developer/acapo-pos` into Vercel. This repository's root is the Next.js app, so leave Root Directory at its default. If deploying from a parent monorepo, select `accountant-pos`. Choose the Next.js framework preset, Node.js 24.x, install command `npm ci`, and build command `npm run build`. Keep the default output directory and leave `NEXT_BUILD_DIR` unset on Vercel.
@@ -45,8 +49,8 @@ Apply the migration chain listed in README, or v2 alone for an existing database
 
 In Supabase Authentication → URL Configuration:
 
-- Set Site URL to the production origin, for example `https://pos.example.com`.
-- Add `https://pos.example.com/reset-password` and `https://pos.example.com/signup` to Redirect URLs.
+- Set Site URL to the production origin, `https://acapo-pos.vercel.app`.
+- Add `https://acapo-pos.vercel.app/reset-password` and `https://acapo-pos.vercel.app/signup` to Redirect URLs.
 - Add equivalent localhost/preview URLs only for environments that need them.
 - Keep the recovery email template's confirmation URL so Supabase verifies the token and redirects to the reset page.
 - Configure working SMTP for recovery and confirmation emails. Keep the app's default Supabase implicit email flow; changing to PKCE requires a code-exchange callback.
@@ -55,7 +59,7 @@ Create the first admin through `/signup` with the configured bootstrap email. Af
 
 ## Paystack
 
-Set the webhook URL in Paystack to `https://pos.example.com/api/paystack/webhook`. Its handler verifies the raw-body SHA-512 signature, re-verifies transactions/transfers with Paystack, and applies idempotent database updates. It returns a non-2xx response on settlement failures so Paystack can retry.
+Set the webhook URL in Paystack to `https://acapo-pos.vercel.app/api/paystack/webhook`. Its handler verifies the raw-body SHA-512 signature, re-verifies transactions/transfers with Paystack, and applies idempotent database updates. It returns a non-2xx response on settlement failures so Paystack can retry.
 
 Enable transfers on the Paystack account and configure the approval policy appropriate for server-initiated transfers. A transfer awaiting provider approval/OTP stays processing; finalize it in Paystack and use the webhook/status check to reconcile it. The app does not treat initiation alone as successful payment. Fees are separate expenses.
 

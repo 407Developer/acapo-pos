@@ -2,6 +2,8 @@
 
 A mobile-first Next.js accounting POS with inventory, credit collections, protected ledger allocations, restocking, approvals, returns, reports, and an audit trail.
 
+Production app: https://acapo-pos.vercel.app
+
 Every collected sale allocates revenue to ACC_1, cost to ACC_2A, 80% of gross profit to ACC_2B, and 20% to ACC_3. ACC_1 tracks gross receipts; the other accounts are allocation buckets, so do not sum all four as cash on hand. Restocks use ACC_2A with an ACC_2B fallback. Expenses use ACC_3 with an ACC_2B fallback. Payments fail atomically when funds are insufficient.
 
 ## Local setup
