@@ -10,7 +10,7 @@ type Json = Record<string, unknown>;
 
 async function paystackFetch<T = Json>(
   path: string,
-  init?: { method?: string; body?: Json }
+  init?: { method?: string; body?: Json },
 ): Promise<T> {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret) throw new Error('PAYSTACK_SECRET_KEY is not set');
@@ -25,7 +25,11 @@ async function paystackFetch<T = Json>(
     cache: 'no-store',
   });
 
-  const json = (await res.json()) as { status: boolean; message: string; data: T };
+  const json = (await res.json()) as {
+    status: boolean;
+    message: string;
+    data: T;
+  };
   if (!res.ok || !json.status) {
     throw new Error(json.message || `Paystack request failed (${res.status})`);
   }
@@ -104,8 +108,12 @@ export type VerifiedTransaction = {
   metadata: Json | null;
 };
 
-export async function verifyTransaction(reference: string): Promise<VerifiedTransaction> {
-  return paystackFetch<VerifiedTransaction>(`/transaction/verify/${encodeURIComponent(reference)}`);
+export async function verifyTransaction(
+  reference: string,
+): Promise<VerifiedTransaction> {
+  return paystackFetch<VerifiedTransaction>(
+    `/transaction/verify/${encodeURIComponent(reference)}`,
+  );
 }
 
 export type Bank = { name: string; code: string };
@@ -116,7 +124,7 @@ export async function listBanks(): Promise<Bank[]> {
 
 export async function resolveAccount(accountNumber: string, bankCode: string) {
   return paystackFetch<{ account_number: string; account_name: string }>(
-    `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`
+    `/bank/resolve?account_number=${encodeURIComponent(accountNumber)}&bank_code=${encodeURIComponent(bankCode)}`,
   );
 }
 
@@ -143,7 +151,12 @@ export async function initiateTransfer(input: {
   reason?: string;
   reference?: string;
 }) {
-  return paystackFetch('/transfer', {
+  return paystackFetch<{
+    status: string;
+    reference: string;
+    amount: number;
+    currency: string;
+  }>('/transfer', {
     method: 'POST',
     body: {
       source: 'balance',
@@ -155,26 +168,45 @@ export async function initiateTransfer(input: {
   });
 }
 
-export function verifyWebhookSignature(rawBody: string, signature: string | null): boolean {
+export async function verifyTransfer(reference: string) {
+  return paystackFetch<{
+    status: string;
+    reference: string;
+    amount: number;
+    currency: string;
+  }>(`/transfer/verify/${encodeURIComponent(reference)}`);
+}
+
+export function verifyWebhookSignature(
+  rawBody: string,
+  signature: string | null,
+): boolean {
   const secret = process.env.PAYSTACK_SECRET_KEY;
   if (!secret || !signature) return false;
 
-  const expected = crypto.createHmac('sha512', secret).update(rawBody).digest('hex');
+  const expected = crypto
+    .createHmac('sha512', secret)
+    .update(rawBody)
+    .digest('hex');
 
   try {
-    return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(signature));
+    return crypto.timingSafeEqual(
+      Buffer.from(expected),
+      Buffer.from(signature),
+    );
   } catch {
     return false;
   }
 }
 
 export function creditReference(creditSaleId: string): string {
-  return `credit_${creditSaleId}_${Date.now()}`;
+  return `credit_${creditSaleId}_${crypto.randomUUID()}`;
 }
 
 export function parseCreditReference(reference: string): string | null {
-  if (!reference.startsWith('credit_')) return null;
-  const rest = reference.slice('credit_'.length);
-  const id = rest.split('_')[0];
-  return id.length > 0 ? id : null;
+  return (
+    /^credit_([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})_[\w-]+$/i.exec(
+      reference,
+    )?.[1] ?? null
+  );
 }

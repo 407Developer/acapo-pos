@@ -1,4 +1,5 @@
 'use client';
+import { Button, PageSkeleton } from '@/components/Loading';
 
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
@@ -19,48 +20,76 @@ type Transaction = {
 };
 
 export default function HistoryPage() {
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState('');
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [search, setSearch] = useState('');
 
   const fetchData = useCallback(async () => {
-    const { data: txRows } = await supabase
-      .from('transactions')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(100);
+    try {
+      const { data: txRows } = await supabase
+        .from('transactions')
+        .select('*')
+        .throwOnError()
+        .order('created_at', { ascending: false })
+        .limit(100);
 
-    if (!txRows) return;
+      if (!txRows) return;
 
-    const txIds = txRows.map((t) => t.id);
-    if (txIds.length === 0) {
-      setTransactions([]);
-      return;
-    }
-
-    const { data: itemRows } = await supabase
-      .from('transaction_items')
-      .select('*')
-      .in('transaction_id', txIds);
-
-    const itemsByTx: Record<string, TransactionItem[]> = {};
-    if (itemRows) {
-      for (const item of itemRows) {
-        if (!itemsByTx[item.transaction_id]) itemsByTx[item.transaction_id] = [];
-        itemsByTx[item.transaction_id].push({
-          product_name: item.product_name,
-          quantity: item.quantity,
-          unit_price: item.unit_price,
-        });
+      const txIds = txRows.map((t) => t.id);
+      if (txIds.length === 0) {
+        setTransactions([]);
+        return;
       }
+
+      const { data: itemRows } = await supabase
+        .from('transaction_items')
+        .select('*')
+        .throwOnError()
+        .in('transaction_id', txIds);
+
+      const itemsByTx: Record<string, TransactionItem[]> = {};
+      if (itemRows) {
+        for (const item of itemRows) {
+          if (!itemsByTx[item.transaction_id])
+            itemsByTx[item.transaction_id] = [];
+          itemsByTx[item.transaction_id].push({
+            product_name: item.product_name,
+            quantity: item.quantity,
+            unit_price: item.unit_price,
+          });
+        }
+      }
+
+      const grouped = txRows.map((tx) => {
+        const items = itemsByTx[tx.id] || [];
+        const total = Number(
+          tx.amount_received ??
+            items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0),
+        );
+        return {
+          id: tx.id,
+          customer_name: tx.customer_name,
+          created_at: tx.created_at,
+          items,
+          total,
+        };
+      });
+
+      setTransactions(grouped);
+    } catch (error) {
+      setPageError(
+        error instanceof Error
+          ? error.message
+          : String(
+              error && typeof error === 'object' && 'message' in error
+                ? error.message
+                : 'Could not load this page',
+            ),
+      );
+    } finally {
+      setPageLoading(false);
     }
-
-    const grouped = txRows.map((tx) => {
-      const items = itemsByTx[tx.id] || [];
-      const total = items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
-      return { id: tx.id, customer_name: tx.customer_name, created_at: tx.created_at, items, total };
-    });
-
-    setTransactions(grouped);
   }, []);
 
   useEffect(() => {
@@ -94,12 +123,29 @@ export default function HistoryPage() {
     ? transactions.filter(
         (t) =>
           t.customer_name.toLowerCase().includes(search.toLowerCase()) ||
-          t.items.some((i) => i.product_name.toLowerCase().includes(search.toLowerCase()))
+          t.items.some((i) =>
+            i.product_name.toLowerCase().includes(search.toLowerCase()),
+          ),
       )
     : transactions;
 
   const grouped = groupByDate(filtered);
 
+  if (pageLoading) return <PageSkeleton />;
+  if (pageError)
+    return (
+      <div className="p-6">
+        <p role="alert" className="text-red-700 mb-4">
+          {pageError}
+        </p>
+        <Button
+          className="border p-3 rounded-lg"
+          onClick={() => window.location.reload()}
+        >
+          Retry loading
+        </Button>
+      </div>
+    );
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
@@ -126,21 +172,32 @@ export default function HistoryPage() {
             return (
               <div key={date}>
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wide">{date}</h3>
+                  <h3 className="text-sm font-bold text-gray-500 uppercase tracking-wide">
+                    {date}
+                  </h3>
                   <span className="text-sm font-semibold text-gray-700">
-                    {txs.length} sale{txs.length !== 1 ? 's' : ''} · ₦{dayTotal.toLocaleString()}
+                    {txs.length} sale{txs.length !== 1 ? 's' : ''} · ₦
+                    {dayTotal.toLocaleString()}
                   </span>
                 </div>
                 <div className="space-y-3">
                   {txs.map((tx) => (
-                    <div key={tx.id} className="bg-white border border-gray-200 rounded-lg p-4">
+                    <div
+                      key={tx.id}
+                      className="bg-white border border-gray-200 rounded-lg p-4"
+                    >
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
                           <User className="w-4 h-4 text-gray-400" />
-                          <span className="font-semibold text-gray-900">{tx.customer_name}</span>
+                          <span className="font-semibold text-gray-900">
+                            {tx.customer_name}
+                          </span>
                         </div>
                         <span className="font-bold text-gray-900">
-                          ₦{tx.total.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+                          ₦
+                          {tx.total.toLocaleString('en-NG', {
+                            minimumFractionDigits: 2,
+                          })}
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-2">
@@ -151,7 +208,12 @@ export default function HistoryPage() {
                           >
                             {item.quantity}x {item.product_name}
                             <span className="text-gray-400">·</span>
-                            <span className="text-gray-500">₦{(item.unit_price * item.quantity).toLocaleString()}</span>
+                            <span className="text-gray-500">
+                              ₦
+                              {(
+                                item.unit_price * item.quantity
+                              ).toLocaleString()}
+                            </span>
                           </span>
                         ))}
                       </div>

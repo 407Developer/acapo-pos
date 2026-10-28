@@ -1,112 +1,81 @@
 'use client';
-
 import { useState } from 'react';
-import { supabase } from '@/lib/supabase';
-import { Lock } from 'lucide-react';
-import { twMerge } from 'tailwind-merge';
-
-type PinVerifyProps = {
-  onSuccess: () => void;
+import { Button } from './Loading';
+export default function PinVerify({
+  onConfirm,
+  onCancel,
+  title = 'Enter approval PIN',
+}: {
+  onConfirm: (pin: string) => Promise<void>;
   onCancel: () => void;
-};
-
-export default function PinVerify({ onSuccess, onCancel }: PinVerifyProps) {
+  title?: string;
+}) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  async function handleVerify() {
-    if (pin.length !== 4) {
-      setError('PIN must be 4 digits');
-      return;
-    }
-
-    setLoading(true);
+  const [busy, setBusy] = useState(false);
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (busy || !/^\d{4}$/.test(pin)) return;
+    setBusy(true);
     setError('');
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) {
-      setError('Not authenticated');
-      setLoading(false);
-      return;
-    }
-
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('pin_hash')
-      .eq('id', user.id)
-      .single();
-
-    if (!profile) {
-      setError('User profile not found');
-      setLoading(false);
-      return;
-    }
-
-    const res = await fetch('/api/verify-pin', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ pin, hash: profile.pin_hash }),
-    });
-
-    const { valid } = await res.json();
-
-    if (valid) {
-      onSuccess();
-    } else {
-      setError('Incorrect PIN');
+    try {
+      await onConfirm(pin);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Approval failed');
       setPin('');
+    } finally {
+      setBusy(false);
     }
-    setLoading(false);
   }
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-sm">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 bg-blue-100 rounded-lg">
-            <Lock className="w-5 h-5 text-blue-600" />
-          </div>
-          <h3 className="text-lg font-semibold text-gray-900">Enter PIN to Approve</h3>
-        </div>
-
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+    >
+      <form
+        onSubmit={submit}
+        className="bg-white rounded-xl p-6 w-full max-w-sm space-y-4"
+      >
+        <h2 className="text-lg font-semibold">{title}</h2>
         {error && (
-          <div className="mb-4 p-3 bg-red-100 text-red-800 rounded-lg text-sm">
+          <p role="alert" className="text-red-700">
             {error}
-          </div>
+          </p>
         )}
-
-        <input
-          type="password"
-          inputMode="numeric"
-          maxLength={4}
-          value={pin}
-          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-          placeholder="····"
-          className="w-full text-center text-2xl tracking-[0.5em] py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
-          autoFocus
-          onKeyDown={(e) => e.key === 'Enter' && handleVerify()}
-        />
-
+        <label className="block">
+          Your four-digit PIN
+          <input
+            autoFocus
+            aria-label="Approval PIN"
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={4}
+            value={pin}
+            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+            className="w-full border rounded-lg p-3 mt-1 text-center text-2xl tracking-widest"
+          />
+        </label>
         <div className="flex gap-3">
-          <button
+          <Button
+            busy={busy}
+            disabled={pin.length !== 4}
+            className="flex-1 bg-blue-600 text-white rounded-lg p-3"
+          >
+            Confirm
+          </Button>
+          <Button
+            type="button"
+            disabled={busy}
             onClick={onCancel}
-            className="flex-1 py-2.5 border border-gray-300 rounded-lg font-medium text-gray-700 hover:bg-gray-50"
+            className="flex-1 border rounded-lg p-3"
           >
             Cancel
-          </button>
-          <button
-            onClick={handleVerify}
-            disabled={loading || pin.length !== 4}
-            className={twMerge(
-              'flex-1 py-2.5 bg-blue-600 text-white rounded-lg font-medium',
-              loading || pin.length !== 4 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-700'
-            )}
-          >
-            {loading ? 'Verifying...' : 'Confirm'}
-          </button>
+          </Button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

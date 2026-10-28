@@ -1,202 +1,259 @@
 'use client';
-
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { ShoppingCart, Download } from 'lucide-react';
-import { twMerge } from 'tailwind-merge';
+import { Button, PageSkeleton } from '@/components/Loading';
 import { downloadReceipt } from '@/lib/receipt';
+import { ShoppingCart, Trash2 } from 'lucide-react';
 
 type Product = {
   id: string;
   name: string;
-  sku: string;
-  cost_price: number;
   sell_price: number;
   stock_quantity: number;
 };
+type CartLine = { product_id: string; quantity: number };
 
 export default function PosPage() {
   const [products, setProducts] = useState<Product[]>([]);
-  const [selectedProduct, setSelectedProduct] = useState('');
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [customer, setCustomer] = useState('');
+  const [selected, setSelected] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [customerName, setCustomerName] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string; txId?: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const checkoutKey = useRef<string | null>(null);
 
-  useEffect(() => {
-    async function fetchProducts() {
-      const { data } = await supabase.from('products').select('*').order('name');
-      if (data) setProducts(data);
-    }
-    fetchProducts();
-  }, []);
-
-  async function handleCheckout() {
-    const qty = parseInt(quantity);
-    if (!selectedProduct || isNaN(qty) || qty <= 0) {
-      setMessage({ type: 'error', text: 'Please select a product and valid quantity' });
-      return;
-    }
-    if (!customerName.trim()) {
-      setMessage({ type: 'error', text: 'Customer name is required' });
-      return;
-    }
-
-    setLoading(true);
-    setMessage(null);
-
-    const { data, error } = await supabase.rpc('process_checkout', {
-      p_product_id: selectedProduct,
-      p_quantity: qty,
-      p_customer_name: customerName.trim(),
-    });
-
-    if (error) {
-      setMessage({ type: 'error', text: error.message });
-    } else {
-      setMessage({ type: 'success', text: 'Sale processed successfully!', txId: data as string });
-      setSelectedProduct('');
-      setQuantity('1');
-      setCustomerName('');
-
-      const { data: txRows } = await supabase
-        .from('transactions')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(1);
-
-      if (txRows && txRows.length > 0) {
-        const tx = txRows[0];
-        const { data: itemRows } = await supabase
-          .from('transaction_items')
-          .select('*')
-          .eq('transaction_id', tx.id);
-
-        if (itemRows) {
-          const items = itemRows.map((i) => ({
-            product_name: i.product_name,
-            quantity: i.quantity,
-            unit_price: i.unit_price,
-          }));
-          const total = items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
-
-          downloadReceipt({
-            customer_name: tx.customer_name,
-            items,
-            total,
-            date: new Date(tx.created_at).toLocaleString(),
-            transaction_id: tx.id,
-          });
-        }
-      }
-
-      const { data: updatedProducts } = await supabase.from('products').select('*').order('name');
-      if (updatedProducts) setProducts(updatedProducts);
-    }
+  async function load() {
+    const { data, error } = await supabase
+      .from('products')
+      .select('id,name,sell_price,stock_quantity')
+      .order('name');
+    if (error) setMessage(error.message);
+    if (data) setProducts(data);
     setLoading(false);
   }
-
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return load();
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  function add() {
+    const product = products.find((p) => p.id === selected);
+    const qty = Number(quantity);
+    const oldQty = cart.find((i) => i.product_id === selected)?.quantity ?? 0;
+    if (
+      !product ||
+      !Number.isInteger(qty) ||
+      qty <= 0 ||
+      oldQty + qty > product.stock_quantity
+    ) {
+      setMessage(
+        'Choose a product and a whole quantity within available stock.',
+      );
+      return;
+    }
+    checkoutKey.current = null;
+    setCart(
+      oldQty
+        ? cart.map((i) =>
+            i.product_id === selected ? { ...i, quantity: oldQty + qty } : i,
+          )
+        : [...cart, { product_id: selected, quantity: qty }],
+    );
+    setMessage('');
+    setSelected('');
+    setQuantity('1');
+  }
+  async function receipt(id: string) {
+    const [{ data: tx, error }, { data: items, error: itemError }] =
+      await Promise.all([
+        supabase.from('transactions').select('*').eq('id', id).single(),
+        supabase
+          .from('transaction_items')
+          .select('product_name,quantity,unit_price')
+          .eq('transaction_id', id),
+      ]);
+    if (error || itemError || !tx || !items)
+      throw new Error(
+        'Sale saved. Receipt could not load; use Download receipt to retry.',
+      );
+    downloadReceipt({
+      customer_name: tx.customer_name,
+      transaction_id: id,
+      items,
+      total: Number(tx.amount_received),
+      date: new Date(tx.created_at).toLocaleString(),
+    });
+  }
+  async function checkout() {
+    if (busy || !cart.length || !customer.trim()) return;
+    setBusy(true);
+    setMessage('');
+    checkoutKey.current ??= crypto.randomUUID();
+    try {
+      const { data, error } = await supabase.rpc('process_checkout_cart', {
+        p_items: cart,
+        p_customer_name: customer.trim(),
+        p_checkout_key: checkoutKey.current,
+      });
+      if (error) throw new Error(error.message);
+      setReceiptId(data);
+      setCart([]);
+      setCustomer('');
+      checkoutKey.current = null;
+      setMessage('Sale completed.');
+      await receipt(data);
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : 'Checkout failed. Retry with the same cart.',
+      );
+    } finally {
+      setBusy(false);
+      void load();
+    }
+  }
+  const total = cart.reduce(
+    (sum, i) =>
+      sum +
+      Number(products.find((p) => p.id === i.product_id)?.sell_price || 0) *
+        i.quantity,
+    0,
+  );
+  if (loading) return <PageSkeleton />;
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-        <ShoppingCart className="w-6 h-6" />
+    <div className="p-6 max-w-5xl">
+      <h1 className="text-2xl font-bold mb-6 flex gap-2 items-center">
+        <ShoppingCart />
         POS Checkout
       </h1>
-
       {message && (
-        <div
-          className={twMerge(
-            'mb-6 p-4 rounded-lg flex items-center gap-2',
-            message.type === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-          )}
-        >
-          {message.text}
-          {message.type === 'success' && (
-            <Download className="w-4 h-4 ml-2" />
-          )}
-        </div>
+        <p role="status" className="mb-4 p-4 bg-blue-50 rounded-lg break-words">
+          {message}
+        </p>
       )}
-
-      <div className="bg-white rounded-xl shadow-md p-6 max-w-2xl">
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Customer Name</label>
+      {receiptId && (
+        <Button
+          busy={receiptBusy}
+          className="text-blue-700 mb-4"
+          onClick={() => {
+            setReceiptBusy(true);
+            void receipt(receiptId)
+              .catch((e) => setMessage(e.message))
+              .finally(() => setReceiptBusy(false));
+          }}
+        >
+          Download receipt
+        </Button>
+      )}
+      <fieldset disabled={busy} className="grid lg:grid-cols-2 gap-6">
+        <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
+          <label className="block">
+            Customer name
             <input
-              type="text"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="e.g. Mr. Doe"
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              aria-label="Customer name"
+              className="mt-1 w-full border rounded-lg p-3"
+              value={customer}
+              onChange={(e) => {
+                setCustomer(e.target.value);
+                checkoutKey.current = null;
+              }}
             />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Product</label>
+          </label>
+          <label className="block">
+            Product
             <select
-              value={selectedProduct}
-              onChange={(e) => setSelectedProduct(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              aria-label="Product"
+              className="mt-1 w-full border rounded-lg p-3"
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
             >
-              <option value="">Select a product</option>
-              {products.map((product) => (
-                <option key={product.id} value={product.id}>
-                  {product.name} — ₦{product.sell_price.toLocaleString()} (Stock: {product.stock_quantity})
+              <option value="">Select product</option>
+              {products.map((p) => (
+                <option
+                  key={p.id}
+                  value={p.id}
+                  disabled={p.stock_quantity === 0}
+                >
+                  {p.name} · ₦{Number(p.sell_price).toLocaleString()} ·{' '}
+                  {p.stock_quantity} left
                 </option>
               ))}
             </select>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Quantity</label>
+          </label>
+          <label className="block">
+            Quantity
             <input
+              aria-label="Quantity"
               type="number"
               min="1"
+              step="1"
+              className="mt-1 w-full border rounded-lg p-3"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
-          </div>
-
-          {selectedProduct && (
-            <div className="bg-gray-50 rounded-lg p-4">
-              {(() => {
-                const p = products.find((pr) => pr.id === selectedProduct);
-                const qty = parseInt(quantity) || 0;
-                if (!p) return null;
-                return (
-                  <div className="space-y-1 text-sm">
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Unit Price</span>
-                      <span className="font-medium">₦{p.sell_price.toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-gray-600">Quantity</span>
-                      <span className="font-medium">{qty}</span>
-                    </div>
-                    <div className="flex justify-between border-t border-gray-200 pt-2 mt-2">
-                      <span className="font-semibold text-gray-900">Total</span>
-                      <span className="font-bold text-gray-900">
-                        ₦{(p.sell_price * qty).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-          )}
-
-          <button
-            onClick={handleCheckout}
-            disabled={loading}
-            className={twMerge(
-              'w-full bg-blue-600 text-white py-3 rounded-lg font-medium text-lg transition-colors',
-              loading ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-700'
-            )}
+          </label>
+          <Button
+            onClick={add}
+            className="w-full bg-blue-50 text-blue-700 rounded-lg p-3"
           >
-            {loading ? 'Processing...' : 'Process Sale & Print Receipt'}
-          </button>
+            Add to cart
+          </Button>
         </div>
-      </div>
+        <div className="bg-white rounded-xl shadow-sm p-5">
+          <h2 className="font-semibold mb-4">Cart · {cart.length} item(s)</h2>
+          {!cart.length && (
+            <p className="text-slate-500 py-8">Add products to start a sale.</p>
+          )}
+          <ul className="divide-y">
+            {cart.map((i) => {
+              const p = products.find((p) => p.id === i.product_id);
+              return (
+                <li key={i.product_id} className="py-3 flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium break-words">{p?.name}</p>
+                    <p className="text-sm text-slate-500">
+                      {i.quantity} × ₦
+                      {Number(p?.sell_price || 0).toLocaleString()}
+                    </p>
+                  </div>
+                  <Button
+                    aria-label={`Remove ${p?.name}`}
+                    onClick={() => {
+                      setCart(
+                        cart.filter((x) => x.product_id !== i.product_id),
+                      );
+                      checkoutKey.current = null;
+                    }}
+                    className="p-3 text-red-600"
+                  >
+                    <Trash2 className="size-5" />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-xl font-bold my-6">
+            Total ₦{total.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
+          </p>
+          <Button
+            busy={busy}
+            disabled={!cart.length || !customer.trim()}
+            onClick={checkout}
+            className="w-full bg-blue-600 text-white rounded-lg p-3 font-semibold"
+          >
+            {busy ? 'Processing sale…' : 'Checkout & print receipt'}
+          </Button>
+        </div>
+      </fieldset>
     </div>
   );
 }

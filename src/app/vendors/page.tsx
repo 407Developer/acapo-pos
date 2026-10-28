@@ -1,9 +1,19 @@
 'use client';
+import { Button, PageSkeleton } from '@/components/Loading';
 
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase';
-import { Store, Plus, Edit2, Trash2, X, Landmark, CheckCircle } from 'lucide-react';
+import {
+  Store,
+  Plus,
+  Edit2,
+  Trash2,
+  X,
+  Landmark,
+  CheckCircle,
+} from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
+import { apiFetch } from '@/lib/api-client';
 
 type Vendor = {
   id: string;
@@ -31,6 +41,8 @@ const emptyForm = {
 };
 
 export default function VendorsPage() {
+  const [pageLoading, setPageLoading] = useState(true);
+  const [pageError, setPageError] = useState('');
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [banks, setBanks] = useState<Bank[]>([]);
   const [banksError, setBanksError] = useState('');
@@ -39,18 +51,40 @@ export default function VendorsPage() {
   const [form, setForm] = useState(emptyForm);
   const [resolving, setResolving] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [message, setMessage] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const fetchVendors = useCallback(async () => {
-    const { data } = await supabase.from('vendors').select('*').order('name');
-    if (data) setVendors(data);
+    try {
+      const { data } = await supabase
+        .from('vendors')
+        .select('*')
+        .throwOnError()
+        .order('name');
+      if (data) setVendors(data);
+    } catch (error) {
+      setPageError(
+        error instanceof Error
+          ? error.message
+          : String(
+              error && typeof error === 'object' && 'message' in error
+                ? error.message
+                : 'Could not load this page',
+            ),
+      );
+    } finally {
+      setPageLoading(false);
+    }
   }, []);
 
   useEffect(() => {
     async function run() {
       await fetchVendors();
       try {
-        const res = await fetch('/api/paystack/banks');
+        const res = await apiFetch('/api/paystack/banks');
         const result = await res.json();
         if (res.ok && result.banks) {
           const seen = new Set<string>();
@@ -96,13 +130,16 @@ export default function VendorsPage() {
 
   async function resolveName() {
     if (!form.account_number || !form.bank_code) {
-      setMessage({ type: 'error', text: 'Enter account number and select a bank first' });
+      setMessage({
+        type: 'error',
+        text: 'Enter account number and select a bank first',
+      });
       return;
     }
     setResolving(true);
     setMessage(null);
     try {
-      const res = await fetch('/api/paystack/resolve-account', {
+      const res = await apiFetch('/api/paystack/resolve-account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -112,7 +149,10 @@ export default function VendorsPage() {
       });
       const result = await res.json();
       if (!res.ok || result.error) {
-        setMessage({ type: 'error', text: result.error || 'Could not resolve account' });
+        setMessage({
+          type: 'error',
+          text: result.error || 'Could not resolve account',
+        });
       } else {
         setField('account_name', result.account.account_name);
       }
@@ -148,7 +188,10 @@ export default function VendorsPage() {
     if (error) {
       setMessage({ type: 'error', text: error.message });
     } else {
-      setMessage({ type: 'success', text: editingId ? 'Vendor updated' : 'Vendor added' });
+      setMessage({
+        type: 'success',
+        text: editingId ? 'Vendor updated' : 'Vendor added',
+      });
       setShowForm(false);
       fetchVendors();
     }
@@ -157,12 +200,38 @@ export default function VendorsPage() {
 
   async function handleDelete(id: string) {
     if (!confirm('Delete this vendor?')) return;
-    const { error } = await supabase.from('vendors').delete().eq('id', id);
-    if (!error) fetchVendors();
+    setDeletingId(id);
+    try {
+      const { error } = await supabase.from('vendors').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      await fetchVendors();
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'Delete failed',
+      });
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   const selectedBank = banks.find((b) => b.code === form.bank_code);
 
+  if (pageLoading) return <PageSkeleton />;
+  if (pageError)
+    return (
+      <div className="p-6">
+        <p role="alert" className="text-red-700 mb-4">
+          {pageError}
+        </p>
+        <Button
+          className="border p-3 rounded-lg"
+          onClick={() => window.location.reload()}
+        >
+          Retry loading
+        </Button>
+      </div>
+    );
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
@@ -182,7 +251,9 @@ export default function VendorsPage() {
         <div
           className={twMerge(
             'mb-4 p-3 rounded-lg text-sm',
-            message.type === 'success' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+            message.type === 'success'
+              ? 'bg-green-100 text-green-800'
+              : 'bg-red-100 text-red-800',
           )}
         >
           {message.text}
@@ -191,7 +262,8 @@ export default function VendorsPage() {
 
       {banksError && (
         <div className="mb-4 p-3 rounded-lg text-sm bg-yellow-100 text-yellow-800">
-          {banksError} — you can still add a vendor by typing the bank code manually.
+          {banksError} — you can still add a vendor by typing the bank code
+          manually.
         </div>
       )}
 
@@ -199,8 +271,14 @@ export default function VendorsPage() {
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">{editingId ? 'Edit Vendor' : 'Add Vendor'}</h3>
-              <button onClick={() => setShowForm(false)} className="p-1 hover:bg-gray-100 rounded">
+              <h3 className="text-lg font-semibold">
+                {editingId ? 'Edit Vendor' : 'Add Vendor'}
+              </h3>
+              <button
+                aria-label="Close form"
+                onClick={() => setShowForm(false)}
+                className="p-1 hover:bg-gray-100 rounded"
+              >
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -249,7 +327,10 @@ export default function VendorsPage() {
                   >
                     <option value="">Select bank</option>
                     {banks.map((bank) => (
-                      <option key={`${bank.code}-${bank.name}`} value={bank.code}>
+                      <option
+                        key={`${bank.code}-${bank.name}`}
+                        value={bank.code}
+                      >
                         {bank.name}
                       </option>
                     ))}
@@ -278,17 +359,23 @@ export default function VendorsPage() {
                     inputMode="numeric"
                     placeholder="Account number"
                     value={form.account_number}
-                    onChange={(e) => setField('account_number', e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) =>
+                      setField(
+                        'account_number',
+                        e.target.value.replace(/\D/g, ''),
+                      )
+                    }
                     maxLength={10}
                     className="flex-1 border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                  <button
+                  <Button
+                    busy={resolving}
                     onClick={resolveName}
                     disabled={resolving}
                     className="px-3 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
                   >
                     {resolving ? 'Checking...' : 'Verify'}
-                  </button>
+                  </Button>
                 </div>
                 <div className="relative mt-3">
                   <input
@@ -303,7 +390,9 @@ export default function VendorsPage() {
                   )}
                 </div>
                 {selectedBank && (
-                  <p className="text-xs text-gray-500 mt-1">{selectedBank.name}</p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {selectedBank.name}
+                  </p>
                 )}
               </div>
 
@@ -315,13 +404,14 @@ export default function VendorsPage() {
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
 
-              <button
+              <Button
+                busy={loading}
                 onClick={handleSave}
                 disabled={loading}
                 className="w-full bg-blue-600 text-white py-2.5 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"
               >
                 {loading ? 'Saving...' : 'Save Vendor'}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -331,29 +421,45 @@ export default function VendorsPage() {
         <table className="w-full min-w-[700px]">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50">
-              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">Vendor</th>
-              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">Contact</th>
-              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">Bank Account</th>
-              <th className="text-center py-3 px-4 font-semibold text-gray-600 text-sm">Actions</th>
+              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
+                Vendor
+              </th>
+              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
+                Contact
+              </th>
+              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
+                Bank Account
+              </th>
+              <th className="text-center py-3 px-4 font-semibold text-gray-600 text-sm">
+                Actions
+              </th>
             </tr>
           </thead>
           <tbody>
             {vendors.map((vendor) => (
-              <tr key={vendor.id} className="border-b border-gray-100 hover:bg-gray-50">
+              <tr
+                key={vendor.id}
+                className="border-b border-gray-100 hover:bg-gray-50"
+              >
                 <td className="py-3 px-4 font-medium">
                   {vendor.name}
-                  {vendor.notes && <p className="text-xs text-gray-400">{vendor.notes}</p>}
+                  {vendor.notes && (
+                    <p className="text-xs text-gray-400">{vendor.notes}</p>
+                  )}
                 </td>
                 <td className="py-3 px-4 text-gray-600 text-sm">
                   {vendor.phone || '—'}
-                  {vendor.email && <p className="text-xs text-gray-400">{vendor.email}</p>}
+                  {vendor.email && (
+                    <p className="text-xs text-gray-400">{vendor.email}</p>
+                  )}
                 </td>
                 <td className="py-3 px-4 text-sm">
                   {vendor.account_number ? (
                     <>
                       <p className="font-mono">{vendor.account_number}</p>
                       <p className="text-xs text-gray-500">
-                        {vendor.bank_name} · {vendor.account_name || 'unverified'}
+                        {vendor.bank_name} ·{' '}
+                        {vendor.account_name || 'unverified'}
                       </p>
                     </>
                   ) : (
@@ -362,17 +468,20 @@ export default function VendorsPage() {
                 </td>
                 <td className="py-3 px-4 text-center">
                   <button
+                    aria-label={`Edit ${vendor.name}`}
                     onClick={() => openForm(vendor)}
                     className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 rounded"
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>
-                  <button
+                  <Button
+                    busy={deletingId === vendor.id}
+                    aria-label={`Delete ${vendor.name}`}
                     onClick={() => handleDelete(vendor.id)}
                     className="p-1.5 text-gray-500 hover:text-red-600 hover:bg-red-50 rounded ml-1"
                   >
                     <Trash2 className="w-4 h-4" />
-                  </button>
+                  </Button>
                 </td>
               </tr>
             ))}

@@ -75,8 +75,15 @@ export function generateReceipt(data: ReceiptData) {
   // Footer
   doc.setFontSize(8);
   doc.setFont('helvetica', 'normal');
-  doc.text('Thank you for your business!', pageWidth / 2, y + 15, { align: 'center' });
-  doc.text('Jobon Ltd — Quality Materials, Trusted Service', pageWidth / 2, y + 22, { align: 'center' });
+  doc.text('Thank you for your business!', pageWidth / 2, y + 15, {
+    align: 'center',
+  });
+  doc.text(
+    'Jobon Ltd — Quality Materials, Trusted Service',
+    pageWidth / 2,
+    y + 22,
+    { align: 'center' },
+  );
 
   return doc;
 }

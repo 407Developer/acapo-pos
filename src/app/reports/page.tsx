@@ -1,275 +1,226 @@
 'use client';
-
-import { useState, useEffect, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { BarChart3, TrendingUp, TrendingDown, Package, DollarSign } from 'lucide-react';
-
-type Account = {
-  id: string;
-  balance: number;
+import { Button, PageSkeleton } from '@/components/Loading';
+import { BarChart3 } from 'lucide-react';
+type Report = {
+  revenue: number;
+  refunds: number;
+  cost: number;
+  gross_profit: number | null;
+  transaction_count: number;
+  expenses: number;
+  outstanding_credit: number;
+  overdue_credit: number;
+  credit_collected: number;
+  bad_debt: number;
+  restock_received: number;
+  restock_paid: number;
+  restock_payable: number;
+  inventory_value: number;
+  stock_units: number;
+  low_stock: number;
+  out_of_stock: number;
+  accounts: Record<string, number>;
+  stock_movements: Record<string, number>;
+  monthly_revenue: { month: string; revenue: number }[];
+  top_products: { product_name: string; revenue: number }[];
+  unknown_cost_transactions: number;
+  estimated_cost_items: number;
 };
-
-type Product = {
-  id: string;
-  name: string;
-  sku: string;
-  cost_price: number;
-  sell_price: number;
-  stock_quantity: number;
-};
-
-type TransactionItem = {
-  product_name: string;
-  quantity: number;
-  unit_price: number;
-  cost_price?: number;
-};
-
-type Transaction = {
-  id: string;
-  created_at: string;
-  items: TransactionItem[];
-  total: number;
-};
-
-type Expense = {
-  amount: number;
-  created_at: string;
-};
-
+const money = (n: number) =>
+  `₦${Number(n).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 export default function ReportsPage() {
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [expenses, setExpenses] = useState<Expense[]>([]);
-
-  const fetchData = useCallback(async () => {
-    const { data: accData } = await supabase.from('accounts').select('*');
-    if (accData) setAccounts(accData);
-
-    const { data: prodData } = await supabase.from('products').select('*');
-    if (prodData) setProducts(prodData);
-
-    const { data: txRows } = await supabase
-      .from('transactions')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    if (txRows) {
-      const txIds = txRows.map((t) => t.id);
-      const { data: itemRows } = await supabase
-        .from('transaction_items')
-        .select('*')
-        .in('transaction_id', txIds);
-
-      const itemsByTx: Record<string, TransactionItem[]> = {};
-      if (itemRows) {
-        for (const item of itemRows) {
-          if (!itemsByTx[item.transaction_id]) itemsByTx[item.transaction_id] = [];
-          itemsByTx[item.transaction_id].push({
-            product_name: item.product_name,
-            quantity: item.quantity,
-            unit_price: item.unit_price,
-          });
-        }
-      }
-
-      const grouped = txRows.map((tx) => {
-        const items = itemsByTx[tx.id] || [];
-        const total = items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0);
-        return { id: tx.id, created_at: tx.created_at, items, total };
-      });
-      setTransactions(grouped);
+  const [report, setReport] = useState<Report | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const fetchData = useCallback(async (start = '', end = '') => {
+    setBusy(true);
+    setError('');
+    try {
+      const params: Record<string, string> = {};
+      if (start) params.p_from = `${start}T00:00:00+01:00`;
+      if (end)
+        params.p_to = new Date(
+          new Date(`${end}T00:00:00+01:00`).getTime() + 86400000,
+        ).toISOString();
+      const { data, error } = await supabase.rpc('get_report_summary', params);
+      if (error) throw new Error(error.message);
+      setReport(data);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Reports could not load');
+    } finally {
+      setLoading(false);
+      setBusy(false);
     }
-
-    const { data: expData } = await supabase.from('expenses').select('amount, created_at');
-    if (expData) setExpenses(expData);
   }, []);
-
   useEffect(() => {
-    async function run() {
-      await fetchData();
-    }
-    run();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return fetchData();
+    });
+    return () => {
+      active = false;
+    };
   }, [fetchData]);
-
-  const accMap = Object.fromEntries(accounts.map((a) => [a.id, a.balance]));
-  const totalRevenue = accMap['ACC_1'] || 0;
-  const retainedProfit = accMap['ACC_2B'] || 0;
-  const expenseReserve = accMap['ACC_3'] || 0;
-
-  const inventoryValue = products.reduce((sum, p) => sum + p.cost_price * p.stock_quantity, 0);
-  const inventoryCost = products.reduce((sum, p) => sum + p.cost_price, 0);
-  const grossProfit = totalRevenue - inventoryCost;
-  const profitMargin = totalRevenue > 0 ? (grossProfit / totalRevenue) * 100 : 0;
-  const totalExpenseSpent = expenses.reduce((sum, e) => sum + e.amount, 0);
-  const expenseRatio = totalRevenue > 0 ? (totalExpenseSpent / totalRevenue) * 100 : 0;
-
-  const productSales: Record<string, { qty: number; revenue: number }> = {};
-  for (const tx of transactions) {
-    for (const item of tx.items) {
-      if (!productSales[item.product_name]) productSales[item.product_name] = { qty: 0, revenue: 0 };
-      productSales[item.product_name].qty += item.quantity;
-      productSales[item.product_name].revenue += item.unit_price * item.quantity;
-    }
-  }
-  const topProducts = Object.entries(productSales)
-    .sort((a, b) => b[1].revenue - a[1].revenue)
-    .slice(0, 5);
-
-  const lowStock = products.filter((p) => p.stock_quantity < 5);
-
-  const monthlyRevenue: Record<string, number> = {};
-  for (const tx of transactions) {
-    const month = new Date(tx.created_at).toLocaleDateString('en-NG', { year: 'numeric', month: 'short' });
-    monthlyRevenue[month] = (monthlyRevenue[month] || 0) + tx.total;
-  }
-
+  if (loading) return <PageSkeleton />;
+  const cards: [string, string][] = report
+    ? [
+        ['Net collected revenue', money(report.revenue)],
+        [
+          'Gross profit',
+          report.gross_profit === null
+            ? 'Cost data incomplete'
+            : money(report.gross_profit),
+        ],
+        [
+          'Profit margin',
+          report.gross_profit !== null && report.revenue > 0
+            ? `${((report.gross_profit / report.revenue) * 100).toFixed(1)}%`
+            : '—',
+        ],
+        [
+          'Average payment / sale',
+          report.transaction_count
+            ? money(
+                (report.revenue + report.refunds) / report.transaction_count,
+              )
+            : money(0),
+        ],
+        ['Approved expenses', money(report.expenses)],
+        ['Refunds recorded', money(report.refunds)],
+        ['Retained balance · current', money(report.accounts.ACC_2B || 0)],
+        ['Expense reserve · current', money(report.accounts.ACC_3 || 0)],
+        ['Outstanding credit · current', money(report.outstanding_credit)],
+        ['Overdue credit · current', money(report.overdue_credit)],
+        ['Credit collected', money(report.credit_collected)],
+        ['Bad debt · unpaid portion', money(report.bad_debt)],
+        ['Restock received', money(report.restock_received)],
+        ['Restock paid', money(report.restock_paid)],
+        ['Restock payable · current', money(report.restock_payable)],
+        ['Inventory value · current', money(report.inventory_value)],
+        ['Units in stock · current', String(report.stock_units)],
+        ['Low stock products · current', String(report.low_stock)],
+        ['Out of stock · current', String(report.out_of_stock)],
+        [
+          'Units sold / issued',
+          String(
+            Math.abs(
+              (report.stock_movements.sale || 0) +
+                (report.stock_movements.credit_sale || 0),
+            ),
+          ),
+        ],
+        ['Units received', String(report.stock_movements.restock || 0)],
+        ['Units returned to stock', String(report.stock_movements.return || 0)],
+        [
+          'Stock adjustments · net units',
+          String(report.stock_movements.adjustment || 0),
+        ],
+      ]
+    : [];
   return (
     <div className="p-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
-        <BarChart3 className="w-6 h-6" />
+      <h1 className="text-2xl font-bold mb-6 flex items-center gap-2">
+        <BarChart3 />
         Reports & KPIs
       </h1>
-
-      {/* Financial Overview */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <p className="text-sm text-gray-500 mb-1">Total Revenue</p>
-          <p className="text-2xl font-bold text-blue-600">₦{totalRevenue.toLocaleString()}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <p className="text-sm text-gray-500 mb-1">Gross Profit</p>
-          <p className="text-2xl font-bold text-green-600">₦{grossProfit.toLocaleString()}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <p className="text-sm text-gray-500 mb-1">Retained Profit</p>
-          <p className="text-2xl font-bold text-purple-600">₦{retainedProfit.toLocaleString()}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <p className="text-sm text-gray-500 mb-1">Expense Reserve</p>
-          <p className="text-2xl font-bold text-orange-600">₦{expenseReserve.toLocaleString()}</p>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingUp className="w-4 h-4 text-green-500" />
-            <p className="text-sm text-gray-500">Profit Margin</p>
-          </div>
-          <p className="text-xl font-bold text-gray-900">{profitMargin.toFixed(1)}%</p>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <TrendingDown className="w-4 h-4 text-orange-500" />
-            <p className="text-sm text-gray-500">Expense Ratio</p>
-          </div>
-          <p className="text-xl font-bold text-gray-900">{expenseRatio.toFixed(1)}%</p>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <Package className="w-4 h-4 text-blue-500" />
-            <p className="text-sm text-gray-500">Inventory Value</p>
-          </div>
-          <p className="text-xl font-bold text-gray-900">₦{inventoryValue.toLocaleString()}</p>
-        </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <div className="flex items-center gap-2 mb-2">
-            <DollarSign className="w-4 h-4 text-purple-500" />
-            <p className="text-sm text-gray-500">Avg. Transaction</p>
-          </div>
-          <p className="text-xl font-bold text-gray-900">
-            ₦{(transactions.length > 0 ? totalRevenue / transactions.length : 0).toLocaleString(undefined, {
-              maximumFractionDigits: 0,
-            })}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void fetchData(from, to);
+        }}
+        className="flex flex-wrap gap-4 items-end mb-6"
+      >
+        <label>
+          From
+          <input
+            aria-label="Report start date"
+            type="date"
+            value={from}
+            onChange={(e) => setFrom(e.target.value)}
+            className="block rounded-lg border p-3 bg-white"
+          />
+        </label>
+        <label>
+          Through
+          <input
+            aria-label="Report end date"
+            type="date"
+            min={from || undefined}
+            value={to}
+            onChange={(e) => setTo(e.target.value)}
+            className="block rounded-lg border p-3 bg-white"
+          />
+        </label>
+        <Button busy={busy} className="bg-blue-600 text-white rounded-lg p-3">
+          Apply dates
+        </Button>
+      </form>
+      <p className="text-sm text-slate-500 mb-4">
+        Dates use Lagos time. Current balances and outstanding amounts include
+        all dates. Revenue includes partial credit receipts and deducts refunds.
+      </p>
+      {error && (
+        <p role="alert" className="bg-red-50 text-red-700 p-4 rounded-lg mb-4">
+          {error}
+        </p>
+      )}
+      {report &&
+        (report.estimated_cost_items > 0 ||
+          report.unknown_cost_transactions > 0) && (
+          <p role="status" className="bg-amber-50 p-4 rounded-lg mb-4">
+            Historical costs: {report.estimated_cost_items} estimated item(s),{' '}
+            {report.unknown_cost_transactions} transaction(s) with unknown
+            costs. Gross profit is unavailable when costs are unknown.
           </p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-        {/* Top Products */}
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Top Products by Revenue</h2>
-          {topProducts.length === 0 ? (
-            <p className="text-gray-500 text-center py-4">No sales data</p>
-          ) : (
-            <div className="space-y-3">
-              {topProducts.map(([name, data], idx) => (
-                <div key={name} className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm font-bold text-gray-400 w-5">{idx + 1}.</span>
-                    <span className="font-medium text-gray-900">{name}</span>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-semibold text-gray-900">₦{data.revenue.toLocaleString()}</span>
-                    <span className="text-xs text-gray-500 ml-2">({data.qty} sold)</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Low Stock Alerts */}
-        <div className="bg-white rounded-xl shadow-md p-5">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">
-            Low Stock Alerts
-            {lowStock.length > 0 && (
-              <span className="ml-2 px-2 py-0.5 bg-red-100 text-red-800 rounded-full text-xs font-medium">
-                {lowStock.length}
-              </span>
-            )}
-          </h2>
-          {lowStock.length === 0 ? (
-            <p className="text-green-600 text-center py-4">All products are well-stocked</p>
-          ) : (
-            <div className="space-y-3">
-              {lowStock.map((p) => (
-                <div key={p.id} className="flex items-center justify-between py-2 border-b border-gray-100">
-                  <div>
-                    <p className="font-medium text-gray-900">{p.name}</p>
-                    <p className="text-xs text-gray-500">{p.sku}</p>
-                  </div>
-                  <span className="px-2 py-1 bg-red-100 text-red-800 rounded-full text-xs font-bold">
-                    {p.stock_quantity} left
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Monthly Revenue */}
-      <div className="bg-white rounded-xl shadow-md p-5">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4">Revenue by Month</h2>
-        {Object.keys(monthlyRevenue).length === 0 ? (
-          <p className="text-gray-500 text-center py-4">No revenue data</p>
-        ) : (
-          <div className="space-y-3">
-            {Object.entries(monthlyRevenue)
-              .sort((a, b) => b[1] - a[1])
-              .map(([month, revenue]) => (
-                <div key={month} className="flex items-center justify-between">
-                  <span className="font-medium text-gray-900">{month}</span>
-                  <div className="flex items-center gap-4">
-                    <div className="w-48 bg-gray-100 rounded-full h-3">
-                      <div
-                        className="bg-blue-500 h-3 rounded-full"
-                        style={{
-                          width: `${Math.min((revenue / Math.max(...Object.values(monthlyRevenue))) * 100, 100)}%`,
-                        }}
-                      />
-                    </div>
-                    <span className="font-semibold text-gray-900 w-24 text-right">₦{revenue.toLocaleString()}</span>
-                  </div>
-                </div>
-              ))}
-          </div>
         )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+        {cards.map(([label, value]) => (
+          <div
+            key={label}
+            className="bg-white p-5 rounded-xl border border-slate-100"
+          >
+            <p className="text-sm text-slate-500">{label}</p>
+            <p className="text-xl font-semibold mt-2 break-words">{value}</p>
+          </div>
+        ))}
       </div>
+      {report && (
+        <div className="grid lg:grid-cols-2 gap-6">
+          <section className="bg-white rounded-xl p-5">
+            <h2 className="font-semibold mb-4">Monthly collected revenue</h2>
+            {!report.monthly_revenue.length && <p>No sales in this period.</p>}
+            {report.monthly_revenue.map((m) => (
+              <div
+                key={m.month}
+                className="py-3 border-b flex flex-wrap justify-between gap-3"
+              >
+                <span>{m.month}</span>
+                <strong>{money(m.revenue)}</strong>
+              </div>
+            ))}
+          </section>
+          <section className="bg-white rounded-xl p-5">
+            <h2 className="font-semibold mb-4">
+              Top products by collected revenue
+            </h2>
+            {!report.top_products.length && <p>No sales in this period.</p>}
+            {report.top_products.map((p) => (
+              <div
+                key={p.product_name}
+                className="py-3 border-b flex flex-wrap justify-between gap-3"
+              >
+                <span>{p.product_name}</span>
+                <strong>{money(p.revenue)}</strong>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
     </div>
   );
 }

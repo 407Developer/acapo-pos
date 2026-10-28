@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '@/components/Loading';
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -29,7 +30,15 @@ export default function LoginPage() {
       return;
     }
 
-    router.push('/');
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('id')
+      .eq('id', user?.id || '')
+      .maybeSingle();
+    router.push(profile ? '/' : '/signup');
     router.refresh();
   }
 
@@ -50,7 +59,9 @@ export default function LoginPage() {
 
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Email</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Email
+              </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                 <input
@@ -65,7 +76,9 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Password
+              </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                 <input
@@ -79,19 +92,29 @@ export default function LoginPage() {
               </div>
             </div>
 
-            <button
+            <Button
+              busy={loading}
               type="submit"
               disabled={loading}
               className="w-full bg-blue-600 text-white py-3 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {loading ? 'Signing in...' : 'Sign In'}
-            </button>
+            </Button>
           </form>
 
+          <Link
+            href="/forgot-password"
+            className="block text-center text-blue-700 py-3 mt-3"
+          >
+            Forgot password?
+          </Link>
           <p className="text-center text-sm text-gray-500 mt-6">
-            Don&apos;t have an account?{' '}
-            <Link href="/signup" className="text-blue-600 font-medium hover:underline">
-              Create one
+            Setting up the first admin?{' '}
+            <Link
+              href="/signup"
+              className="text-blue-600 font-medium hover:underline"
+            >
+              Initial setup
             </Link>
           </p>
         </div>

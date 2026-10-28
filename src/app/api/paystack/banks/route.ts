@@ -1,18 +1,11 @@
-import { NextResponse } from 'next/server';
-import { paystackConfigured, listBanks } from '@/lib/paystack';
-
+import { listBanks } from '@/lib/paystack';
+import { errorResponse, requireStaff } from '@/lib/server-auth';
 export const runtime = 'nodejs';
-
-export async function GET() {
-  if (!paystackConfigured()) {
-    return NextResponse.json({ error: 'Paystack is not configured' }, { status: 500 });
-  }
-
+export async function GET(request: Request) {
   try {
-    const banks = await listBanks();
-    return NextResponse.json({ banks });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Could not load banks';
-    return NextResponse.json({ error: message }, { status: 500 });
+    await requireStaff(request);
+    return Response.json({ banks: await listBanks() });
+  } catch (error) {
+    return errorResponse(error);
   }
 }

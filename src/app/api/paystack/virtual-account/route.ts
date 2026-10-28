@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireStaff, errorResponse } from '@/lib/server-auth';
 import {
   paystackConfigured,
   createCustomer,
@@ -8,11 +9,20 @@ import {
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
+  try {
+    await requireStaff(request, true);
+  } catch (error) {
+    return errorResponse(error);
+  }
   if (!paystackConfigured()) {
-    return NextResponse.json({ error: 'Paystack is not configured' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Paystack is not configured' },
+      { status: 500 },
+    );
   }
 
-  const { email, first_name, last_name, phone, preferred_bank } = await request.json();
+  const { email, first_name, last_name, phone, preferred_bank } =
+    await request.json();
 
   if (!email) {
     return NextResponse.json({ error: 'email is required' }, { status: 400 });
@@ -31,7 +41,10 @@ export async function POST(request: Request) {
       preferred_bank,
     });
 
-    return NextResponse.json({ customer_code: customer.customer_code, account });
+    return NextResponse.json({
+      customer_code: customer.customer_code,
+      account,
+    });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Could not create virtual account';

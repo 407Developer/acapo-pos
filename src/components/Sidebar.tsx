@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { twMerge } from 'tailwind-merge';
+import { Button, PageSkeleton } from '@/components/Loading';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -21,6 +22,8 @@ import {
   LogOut,
   Menu,
   X,
+  Undo2,
+  ClipboardList,
 } from 'lucide-react';
 
 const navItems = [
@@ -34,10 +37,17 @@ const navItems = [
   { href: '/expenses', label: 'Expenses', icon: AlertCircle },
   { href: '/approvals', label: 'Approvals', icon: CheckCircle },
   { href: '/reports', label: 'Reports', icon: BarChart3 },
+  { href: '/returns', label: 'Returns & Adjustments', icon: Undo2 },
+  { href: '/audit', label: 'Audit Trail', icon: ClipboardList },
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
-const publicPaths = ['/login', '/signup'];
+const publicPaths = [
+  '/login',
+  '/signup',
+  '/forgot-password',
+  '/reset-password',
+];
 
 export default function Sidebar({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -45,8 +55,18 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [checking, setChecking] = useState(true);
   const [authed, setAuthed] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const isPublic = publicPaths.some((p) => pathname.startsWith(p));
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [mobileOpen]);
 
   useEffect(() => {
     if (isPublic) return;
@@ -54,7 +74,9 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     let active = true;
 
     async function check() {
-      const { data: { session } } = await supabase.auth.getSession();
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
       if (!active) return;
       setAuthed(!!session);
       setChecking(false);
@@ -77,7 +99,9 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   }, [isPublic, router]);
 
   async function handleLogout() {
+    setLoggingOut(true);
     await supabase.auth.signOut();
+    setLoggingOut(false);
     router.replace('/login');
   }
 
@@ -86,11 +110,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   }
 
   if (checking) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-gray-500">Loading...</div>
-      </div>
-    );
+    return <PageSkeleton />;
   }
 
   if (!authed) {
@@ -116,11 +136,12 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={isActive ? 'page' : undefined}
                 className={twMerge(
                   'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
                   isActive
                     ? 'bg-blue-50 text-blue-700'
-                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'
+                    : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900',
                 )}
               >
                 <item.icon className="w-5 h-5" />
@@ -130,28 +151,44 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="p-4 border-t border-gray-200">
-          <button
+          <Button
+            busy={loggingOut}
             onClick={handleLogout}
             className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 w-full"
           >
             <LogOut className="w-5 h-5" />
             Sign Out
-          </button>
+          </Button>
         </div>
       </aside>
 
       {/* Mobile Header */}
       <div className="lg:hidden fixed top-0 left-0 right-0 bg-white border-b border-gray-200 z-50 px-4 py-3 flex items-center justify-between">
         <h1 className="text-lg font-bold text-gray-900">Jobon Ltd</h1>
-        <button onClick={() => setMobileOpen(!mobileOpen)} className="p-2 rounded-lg hover:bg-gray-100">
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+        <button
+          aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen(!mobileOpen)}
+          className="p-2 rounded-lg hover:bg-gray-100"
+        >
+          {mobileOpen ? (
+            <X className="w-5 h-5" />
+          ) : (
+            <Menu className="w-5 h-5" />
+          )}
         </button>
       </div>
 
       {/* Mobile Menu */}
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-40 bg-black/50" onClick={() => setMobileOpen(false)}>
-          <div className="w-64 bg-white h-full p-4" onClick={(e) => e.stopPropagation()}>
+        <div
+          className="lg:hidden fixed inset-0 z-40 bg-black/50"
+          onClick={() => setMobileOpen(false)}
+        >
+          <div
+            className="w-72 max-w-[90vw] bg-white h-full overflow-y-auto pb-24 p-4"
+            onClick={(e) => e.stopPropagation()}
+          >
             <nav className="space-y-1 mt-12">
               {navItems.map((item) => {
                 const isActive = pathname === item.href;
@@ -164,7 +201,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
                       'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
                       isActive
                         ? 'bg-blue-50 text-blue-700'
-                        : 'text-gray-600 hover:bg-gray-100'
+                        : 'text-gray-600 hover:bg-gray-100',
                     )}
                   >
                     <item.icon className="w-5 h-5" />
@@ -173,22 +210,57 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
-            <button
+            <Button
+              busy={loggingOut}
               onClick={handleLogout}
               className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 w-full mt-4"
             >
               <LogOut className="w-5 h-5" />
               Sign Out
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {/* Main Content */}
-      <main className="flex-1 lg:ml-64">
+      <main className="flex-1 min-w-0 lg:ml-64 pb-24 lg:pb-0">
         <div className="lg:hidden h-14" />
         {children}
       </main>
+      <nav
+        aria-label="Mobile navigation"
+        className="mobile-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-50 grid grid-cols-5 border-t border-gray-200 bg-white"
+      >
+        {[navItems[0], navItems[1], navItems[2], navItems[6]].map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={pathname === item.href ? 'page' : undefined}
+            className={twMerge(
+              'flex min-h-16 flex-col items-center justify-center gap-1 text-xs',
+              pathname === item.href
+                ? 'text-blue-700 bg-blue-50'
+                : 'text-slate-600',
+            )}
+          >
+            <item.icon className="size-5" />
+            {item.href === '/pos'
+              ? 'Checkout'
+              : item.href === '/credit'
+                ? 'Credit'
+                : item.label}
+          </Link>
+        ))}
+        <button
+          aria-label="More pages"
+          aria-expanded={mobileOpen}
+          onClick={() => setMobileOpen(!mobileOpen)}
+          className="flex flex-col items-center justify-center gap-1 text-xs text-slate-600"
+        >
+          <Menu className="size-5" />
+          More
+        </button>
+      </nav>
     </div>
   );
 }

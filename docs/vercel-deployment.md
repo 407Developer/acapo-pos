@@ -1,0 +1,58 @@
+# Deploy Acapo to Vercel
+
+## Project settings
+
+Import `407Developer/acapo-pos` into Vercel. This repository's root is the Next.js app, so leave Root Directory at its default. If deploying from a parent monorepo, select `accountant-pos`. Choose the Next.js framework preset, Node.js 24.x, install command `npm ci`, and build command `npm run build`. Keep the default output directory and leave `NEXT_BUILD_DIR` unset on Vercel.
+
+Use a separate Supabase project and Paystack test keys for Preview deployments. Do not point previews at the production financial database. GitHub Actions verifies lint, TypeScript, Vitest, and build before a production rollout.
+
+## Environment variables
+
+Configure these for each applicable Vercel environment, then redeploy:
+
+| Variable                        | Visibility             | Purpose                                                                          |
+| ------------------------------- | ---------------------- | -------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Public                 | Supabase project URL                                                             |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public                 | Supabase browser key; access is controlled by v2 RLS                             |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Server only            | Verified PIN/profile reads, team creation, approvals, and webhook reconciliation |
+| `PAYSTACK_SECRET_KEY`           | Server only            | Payment links, account verification, transfers, signed webhooks                  |
+| `BOOTSTRAP_ADMIN_EMAIL`         | Server only, temporary | Exact email allowed to create the first admin profile                            |
+
+Never prefix secret keys with `NEXT_PUBLIC_`. The public Paystack key is not required for the hosted payment-link flow. `.env.example` contains placeholders only.
+
+## Database and authentication
+
+Apply the migration chain listed in README, or v2 alone for an existing database with the previous migrations installed. Use the preflight and reconciliation notes in [migration-v2.md](migration-v2.md).
+
+In Supabase Authentication → URL Configuration:
+
+- Set Site URL to the production origin, for example `https://pos.example.com`.
+- Add `https://pos.example.com/reset-password` and `https://pos.example.com/signup` to Redirect URLs.
+- Add equivalent localhost/preview URLs only for environments that need them.
+- Keep the recovery email template's confirmation URL so Supabase verifies the token and redirects to the reset page.
+- Configure working SMTP for recovery and confirmation emails. Keep the app's default Supabase implicit email flow; changing to PKCE requires a code-exchange callback.
+
+Create the first admin through `/signup` with the configured bootstrap email. After email confirmation, finish setup on `/signup`. Remove `BOOTSTRAP_ADMIN_EMAIL`, redeploy, and disable public signup once setup is complete. Add further users in Settings. Existing profiles and PINs remain valid.
+
+## Paystack
+
+Set the webhook URL in Paystack to `https://pos.example.com/api/paystack/webhook`. Its handler verifies the raw-body SHA-512 signature, re-verifies transactions/transfers with Paystack, and applies idempotent database updates. It returns a non-2xx response on settlement failures so Paystack can retry.
+
+Enable transfers on the Paystack account and configure the approval policy appropriate for server-initiated transfers. A transfer awaiting provider approval/OTP stays processing; finalize it in Paystack and use the webhook/status check to reconcile it. The app does not treat initiation alone as successful payment. Fees are separate expenses.
+
+Use test keys to validate the flow before changing the production environment to live keys. API credentials alone are insufficient if the Paystack account has not been enabled/funded for transfers.
+
+## Smoke test
+
+1. Sign in as admin; confirm bottom navigation on a phone and sidebar on desktop.
+2. Add two products, check out a cart, and verify one receipt and the exact stock/account changes.
+3. Give stock on credit; record two partial receipts. Check remaining debt, payment history, and the final paid state.
+4. Receive a restock. Verify accounts stay unchanged until manual payment or payout reservation. Confirm an order cannot be paid twice.
+5. Submit an expense with a verified bank payee. Confirm a cashier cannot approve it; use a manager PIN and Paystack test mode. Check webhook success/failure/reversal handling.
+6. Return a POS item and record a stock adjustment. Confirm excess returns and negative stock are rejected.
+7. Check reports and audit events, including estimated cost disclosures for migrated data.
+8. Request a password reset email, open its link, change the password, and sign in again. Check an expired link shows recovery guidance.
+
+Inspect Vercel function logs and the Paystack dashboard for unresolved processing references. Do not repeat an uncertain payment with a new reference. Deploying the app does not apply SQL migrations automatically.
+
+References: [Next.js on Vercel](https://vercel.com/docs/frameworks/full-stack/nextjs), [Supabase password recovery](https://supabase.com/docs/reference/javascript/auth-resetpasswordforemail), [Paystack transfers and references](https://paystack.com/docs/transfers/single-transfers/).
