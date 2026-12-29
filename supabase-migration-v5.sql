@@ -22,7 +22,6 @@ CREATE TABLE IF NOT EXISTS credit_returns (
   reason TEXT NOT NULL CHECK(length(trim(reason))>0), restock BOOLEAN NOT NULL, return_key UUID UNIQUE,
   created_by UUID REFERENCES auth.users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS credit_returns_item ON credit_returns(credit_sale_item_id);
 
 ALTER TABLE credit_sales ADD COLUMN IF NOT EXISTS customer_id UUID REFERENCES customers(id),
   ADD COLUMN IF NOT EXISTS total_cost NUMERIC(12,2), ADD COLUMN IF NOT EXISTS sale_key UUID UNIQUE;
@@ -61,6 +60,22 @@ INSERT INTO credit_sale_items(credit_sale_id,product_id,product_name,quantity,un
 SELECT id,product_id,product_name,quantity,unit_price,cost_price FROM credit_sales WHERE total_cost IS NULL;
 UPDATE credit_sales SET total_cost=cost_price*quantity WHERE total_cost IS NULL;
 ALTER TABLE credit_sales ALTER COLUMN total_cost SET NOT NULL;
+
+DO $$ BEGIN
+  IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='public' AND table_name='credit_returns' AND column_name='credit_sale_id') THEN
+    DROP TRIGGER IF EXISTS trg_audit ON credit_returns;
+    ALTER TABLE credit_returns ADD COLUMN credit_sale_item_id UUID REFERENCES credit_sale_items(id),
+      ADD COLUMN amount NUMERIC(12,2), ADD COLUMN return_key UUID UNIQUE;
+    UPDATE credit_returns r SET credit_sale_item_id=i.id,amount=i.unit_price*r.quantity
+      FROM credit_sale_items i WHERE i.credit_sale_id=r.credit_sale_id;
+    UPDATE credit_sales SET total_amount=0,total_cost=0,amount_paid=0 WHERE status='returned';
+    ALTER TABLE credit_returns ALTER COLUMN credit_sale_item_id SET NOT NULL,
+      ALTER COLUMN amount SET NOT NULL, DROP COLUMN credit_sale_id;
+    ALTER TABLE credit_sales DROP COLUMN IF EXISTS return_reason;
+    DROP FUNCTION IF EXISTS return_credit_sale(UUID,TEXT,BOOLEAN);
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS credit_returns_item ON credit_returns(credit_sale_item_id);
 
 DO $$ DECLARE tab TEXT; BEGIN
   FOREACH tab IN ARRAY ARRAY['customers','credit_sale_items','credit_returns','credit_sales'] LOOP
@@ -351,7 +366,8 @@ BEGIN
           'new',CASE WHEN a.table_name='sale_returns' THEN a.new_data||jsonb_build_object('product_name',
             (SELECT i.product_name FROM transaction_items i WHERE i.id=(a.new_data->>'transaction_item_id')::UUID))
             WHEN a.table_name='credit_returns' THEN a.new_data||jsonb_build_object('product_name',
-            (SELECT i.product_name FROM credit_sale_items i WHERE i.id=(a.new_data->>'credit_sale_item_id')::UUID))
+            (SELECT i.product_name FROM credit_sale_items i WHERE i.id=(a.new_data->>'credit_sale_item_id')::UUID
+              OR i.credit_sale_id=(a.new_data->>'credit_sale_id')::UUID))
             ELSE a.new_data END) ORDER BY a.ctid)
         FROM audit_trail a WHERE a.created_at=p.created_at AND a.actor_id IS NOT DISTINCT FROM p.actor_id))
       ORDER BY p.created_at DESC,p.actor_id)

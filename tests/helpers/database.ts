@@ -73,7 +73,7 @@ export async function creditSale(
   );
 }
 
-export function setupDatabase() {
+export function setupDatabase(afterV2 = '') {
   beforeAll(async () => {
     db = new PGlite();
     await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
@@ -94,7 +94,10 @@ export function setupDatabase() {
       INSERT INTO credit_sales(customer_name,customer_email,product_name,quantity,unit_price,cost_price,total_amount) VALUES
         ('Bisi',NULL,'Legacy',2,50,30,100),('bisi ','Bisi@Example.com','Legacy',1,50,30,50),
         ('Chidi','c1@example.com','Legacy',1,50,30,50),('Chidi','c2@example.com','Legacy',1,50,30,50),('Chidi',NULL,'Legacy',1,50,30,50);`);
-    for (const name of currentMigrations) await db.exec(migrationSql(name));
+    for (const name of currentMigrations) {
+      await db.exec(migrationSql(name));
+      if (name === 'v2') await db.exec(afterV2);
+    }
   });
   afterAll(async () => {
     await db?.close();
