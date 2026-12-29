@@ -37,6 +37,16 @@ describe('customers made from old credit sales', () => {
     ]);
   });
 
+  it('gives an unpaid sale the email its customer already has', async () => {
+    const { rows } = await db.query(
+      "SELECT customer_name,customer_email FROM credit_sales WHERE lower(trim(customer_name))='bisi'",
+    );
+    expect(rows).toEqual([
+      { customer_name: 'bisi', customer_email: 'bisi@example.com' },
+      { customer_name: 'bisi', customer_email: 'bisi@example.com' },
+    ]);
+  });
+
   it('does not move stock or fill the audit trail while it converts them', async () => {
     expect(
       await scalar(

@@ -54,6 +54,8 @@ UPDATE credit_sales s SET customer_id=(SELECT id FROM customers c
   ORDER BY c.email IS NOT NULL,c.created_at LIMIT 1)
 WHERE customer_id IS NULL;
 ALTER TABLE credit_sales ALTER COLUMN customer_id SET NOT NULL;
+UPDATE credit_sales s SET customer_name=c.name,customer_email=c.email FROM customers c
+WHERE c.id=s.customer_id AND s.status='outstanding' AND (s.customer_name,s.customer_email) IS DISTINCT FROM (c.name,c.email);
 
 INSERT INTO credit_sale_items(credit_sale_id,product_id,product_name,quantity,unit_price,cost_price)
 SELECT id,product_id,product_name,quantity,unit_price,cost_price FROM credit_sales WHERE total_cost IS NULL;
