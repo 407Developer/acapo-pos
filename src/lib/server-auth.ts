@@ -56,8 +56,14 @@ export async function verifyManagerPin(
     typeof pin !== 'string' ||
     !/^\d{4}$/.test(pin) ||
     !(await bcrypt.compare(pin, hash))
-  )
+  ) {
+    const { error: logError } = await db.rpc('app_log_access', {
+      p_user_id: userId,
+      p_action: 'PIN_FAILED',
+    });
+    if (logError) console.error('Could not record a wrong PIN', logError);
     throw new ApiError('Incorrect PIN', 403);
+  }
   const { error: clearError } = await db
     .from('pin_attempts')
     .delete()
