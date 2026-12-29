@@ -1,37 +1,16 @@
-import { PGlite } from '@electric-sql/pglite';
-import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
 import {
-  beforeAll,
-  afterAll,
-  beforeEach,
-  afterEach,
-  describe,
-  it,
-  expect,
-} from 'vitest';
-const admin = '00000000-0000-4000-8000-000000000001';
-const cashier = '00000000-0000-4000-8000-000000000002';
-let db: PGlite;
-async function scalar<T = string>(sql: string, params: unknown[] = []) {
-  const r = await db.query<Record<string, T>>(sql, params);
-  return Object.values(r.rows[0])[0];
-}
-async function fails(sql: string, params: unknown[] = [], pattern?: RegExp) {
-  await db.exec('SAVEPOINT expected_failure');
-  try {
-    await expect(db.query(sql, params)).rejects.toThrow(pattern);
-  } finally {
-    await db.exec(
-      'ROLLBACK TO SAVEPOINT expected_failure; RELEASE SAVEPOINT expected_failure',
-    );
-  }
-}
-async function product(stock = 10, cost = 60, sell = 100) {
-  return scalar(
-    "INSERT INTO products(name,sku,cost_price,sell_price,stock_quantity) VALUES('Rice',gen_random_uuid()::text,$1,$2,$3) RETURNING id",
-    [cost, sell, stock],
-  );
-}
+  admin,
+  cashier,
+  currentMigrations,
+  db,
+  fails,
+  product,
+  rerunCurrentMigrations,
+  scalar,
+  setupDatabase,
+} from './helpers/database';
+
 async function checkout(id: string, qty = 1, key: string | null = null) {
   return scalar('SELECT process_checkout_cart($1::jsonb,$2,$3::uuid)', [
     JSON.stringify([{ product_id: id, quantity: qty }]),
@@ -39,38 +18,7 @@ async function checkout(id: string, qty = 1, key: string | null = null) {
     key,
   ]);
 }
-beforeAll(async () => {
-  db = new PGlite();
-  await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-    CREATE SCHEMA auth; CREATE TABLE auth.users(id UUID PRIMARY KEY);
-    CREATE FUNCTION auth.uid() RETURNS UUID LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
-    CREATE FUNCTION auth.role() RETURNS TEXT LANGUAGE sql AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claim.role',true),''),'service_role') $$;
-    GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role;
-    INSERT INTO auth.users VALUES('${admin}'),('${cashier}');`);
-  for (const name of ['base', '', 'auth', 'credit', 'restock']) {
-    await db.exec(
-      readFileSync(`supabase-migration${name ? '-' + name : ''}.sql`, 'utf8'),
-    );
-  }
-  await db.exec(`INSERT INTO user_profiles(id,full_name,role,pin_hash) VALUES('${admin}','Admin','admin','redacted'),('${cashier}','Cashier','cashier','redacted');
-    UPDATE accounts SET balance=10000;
-    INSERT INTO products(id,name,sku,cost_price,sell_price,stock_quantity) VALUES('00000000-0000-4000-8000-000000000010','Legacy','legacy',30,50,5);
-    INSERT INTO transactions(id,customer_name) VALUES('00000000-0000-4000-8000-000000000020','Legacy buyer');
-    INSERT INTO transaction_items(transaction_id,product_name,quantity,unit_price) VALUES('00000000-0000-4000-8000-000000000020','Legacy',2,50);
-    INSERT INTO restock_orders(product_name,quantity,unit_cost,total_amount,borrowed_from_acc2b) VALUES('Legacy',2,30,60,10);`);
-  await db.exec(readFileSync('supabase-migration-v2.sql', 'utf8'));
-});
-afterAll(async () => {
-  await db?.close();
-});
-beforeEach(async () => {
-  await db.exec(
-    `BEGIN; SET LOCAL "request.jwt.claim.sub"='${admin}'; SET LOCAL "request.jwt.claim.role"='authenticated';`,
-  );
-});
-afterEach(async () => {
-  await db.exec('ROLLBACK');
-});
+setupDatabase();
 
 describe('v2 migration and accounting', () => {
   it('backfills snapshots and identities, flags estimates, preserves already debited restocks', async () => {
@@ -88,12 +36,10 @@ describe('v2 migration and accounting', () => {
     expect(
       Number(await scalar('SELECT debit_primary FROM restock_orders')),
     ).toBe(50);
-    await db.exec(
-      readFileSync('supabase-migration-v2.sql', 'utf8')
-        .replace(/^BEGIN;$/m, '')
-        .replace(/^COMMIT;$/m, ''),
+    await rerunCurrentMigrations();
+    expect(await scalar('SELECT count(*)::int FROM schema_migrations')).toBe(
+      currentMigrations.length,
     );
-    expect(await scalar('SELECT count(*)::int FROM schema_migrations')).toBe(1);
   });
   it('checks out multiple products atomically, aggregates duplicate lines, and retries idempotently', async () => {
     const a = await product(),
