@@ -59,7 +59,7 @@ export default function AuditPage() {
     kind: '',
   }));
   const [page, setPage] = useState(0);
-  const [result, setResult] = useState<Awaited<
+  const [loaded, setLoaded] = useState<Awaited<
     ReturnType<typeof loadEvents>
   > | null>(null);
   const [staff, setStaff] = useState<{ id: string; full_name: string }[]>([]);
@@ -73,6 +73,9 @@ export default function AuditPage() {
     setPage(0);
   }, []);
 
+  const datesChosen = Boolean(filters.from && filters.to);
+  const result = datesChosen ? loaded : null;
+
   useEffect(() => {
     if (!filters.from || !filters.to) return;
     let active = true;
@@ -81,10 +84,10 @@ export default function AuditPage() {
       setError('');
       try {
         const next = await loadEvents(filters, pageSize, page * pageSize);
-        if (active) setResult(next);
+        if (active) setLoaded(next);
       } catch (e) {
         if (active) {
-          setResult(null);
+          setLoaded(null);
           setError(errorText(e, 'The audit trail could not load'));
         }
       } finally {
@@ -134,7 +137,7 @@ export default function AuditPage() {
         </p>
       </div>
     );
-  if (!result && busy) return <PageSkeleton />;
+  if (datesChosen && !result && busy) return <PageSkeleton />;
 
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -210,7 +213,8 @@ export default function AuditPage() {
           </select>
         </label>
         <Button
-          busy={busy}
+          busy={busy && datesChosen}
+          disabled={!datesChosen}
           onClick={() => setRefresh((n) => n + 1)}
           className="col-span-2 lg:col-span-1 min-h-11 border rounded-lg px-4 bg-white"
         >
@@ -221,6 +225,11 @@ export default function AuditPage() {
       {error && (
         <p role="alert" className="text-red-700 mb-4">
           {error}
+        </p>
+      )}
+      {!datesChosen && (
+        <p className="p-6 bg-white rounded-xl">
+          Choose both dates to see the audit trail.
         </p>
       )}
       {result && !total && (

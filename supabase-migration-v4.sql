@@ -15,6 +15,8 @@ BEGIN
     SELECT * FROM (
       SELECT created_at,actor_id,CASE
         WHEN bool_or(table_name='user_profiles') THEN 'staff'
+        WHEN bool_or(table_name='products' AND action='DELETE') THEN 'stock'
+        WHEN bool_or(table_name='vendors' AND action='DELETE') THEN 'vendor'
         WHEN bool_or(table_name='sale_returns') THEN 'return'
         WHEN bool_or(table_name='credit_payments') THEN 'credit_payment'
         WHEN bool_or(table_name='credit_sales') THEN 'credit_sale'
@@ -37,7 +39,7 @@ BEGIN
     SELECT jsonb_agg(jsonb_build_object('at',p.created_at,'actor_id',p.actor_id,'actor_name',u.full_name,'kind',p.kind,
       'entries',(SELECT jsonb_agg(jsonb_build_object('id',a.id,'table',a.table_name,'action',a.action,'old',a.old_data,
           'new',CASE WHEN a.table_name='sale_returns' THEN a.new_data||jsonb_build_object('product_name',
-            (SELECT i.product_name FROM transaction_items i WHERE i.id::TEXT=a.new_data->>'transaction_item_id'))
+            (SELECT i.product_name FROM transaction_items i WHERE i.id=(a.new_data->>'transaction_item_id')::UUID))
             ELSE a.new_data END) ORDER BY a.ctid)
         FROM audit_trail a WHERE a.created_at=p.created_at AND a.actor_id IS NOT DISTINCT FROM p.actor_id))
       ORDER BY p.created_at DESC,p.actor_id)

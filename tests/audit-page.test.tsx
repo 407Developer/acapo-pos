@@ -88,6 +88,17 @@ it('sends the chosen days as Lagos days and goes back to page one', async () => 
   );
 });
 
+it('asks for both dates instead of showing or exporting old results', async () => {
+  render(<AuditPage />);
+  await screen.findByText('Page 1 of 2 · 26 events');
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '' } });
+  expect(
+    screen.getByText('Choose both dates to see the audit trail.'),
+  ).toBeInTheDocument();
+  expect(screen.queryByText('Added product Rice')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
+});
+
 it('tells a cashier that the page is for managers', async () => {
   mocks.rpc.mockRejectedValue({ message: 'Not authorized' });
   render(<AuditPage />);

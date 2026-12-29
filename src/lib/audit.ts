@@ -124,9 +124,10 @@ export function entryLines(entry: AuditEntry) {
 }
 
 export function eventNote({ entries }: AuditEvent) {
-  for (const { action, table, new: row } of entries) {
+  for (const { action, table, old, new: row } of entries) {
     if (table === 'credit_sales' && action === 'UPDATE') {
-      if (row?.status === 'written_off') return row.write_off_reason;
+      if (row?.status === 'written_off' && old?.status !== 'written_off')
+        return row.write_off_reason;
     } else if (action === 'INSERT') {
       const note = row?.reason ?? row?.note ?? row?.notes;
       if (note) return note;
@@ -141,6 +142,8 @@ export function eventTitle({ kind, entries }: AuditEvent) {
   const goods = (row: Row | null | undefined) =>
     `${row?.quantity} × ${row?.product_name ?? 'a product'}`;
   const generic = () => entryTitle(entries[0]);
+  const deleted = find('products', 'DELETE') ?? find('vendors', 'DELETE');
+  if (deleted) return entryTitle(deleted);
 
   if (kind === 'sale') {
     const sale = find('transactions');
@@ -174,7 +177,7 @@ export function eventTitle({ kind, entries }: AuditEvent) {
 
   if (kind === 'return') {
     const { new: row } = find('sale_returns')!;
-    return `Refunded ${show('amount', row?.refund_amount)} for ${goods(row)}`;
+    return `Recorded a return of ${goods(row)}, ${show('amount', row?.refund_amount)} to refund`;
   }
 
   if (kind === 'expense') {

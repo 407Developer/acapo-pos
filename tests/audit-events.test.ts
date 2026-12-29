@@ -58,7 +58,9 @@ it('shows one plain sentence for each thing staff did', async () => {
   );
   await db.query("SELECT record_sale_return($1,1,'Torn bag',true)", [item]);
   const refund = await latest();
-  expect(eventTitle(refund)).toBe('Refunded ₦100.00 for 1 × Rice');
+  expect(eventTitle(refund)).toBe(
+    'Recorded a return of 1 × Rice, ₦100.00 to refund',
+  );
   expect(eventNote(refund)).toBe('Torn bag');
 
   await db.query("SELECT record_credit_sale($1,2,'Ada',NULL,NULL,NULL)", [
@@ -79,6 +81,13 @@ it('shows one plain sentence for each thing staff did', async () => {
   const writeOff = await latest();
   expect(eventTitle(writeOff)).toBe('Wrote off ₦150.00 owed by Ada');
   expect(eventNote(writeOff)).toBe('Moved away');
+  await db.query(
+    "SELECT update_credit_sale($1,'Ada Obi',NULL,NULL,'Called twice')",
+    [debt],
+  );
+  const correction = await latest();
+  expect(eventTitle(correction)).toBe('Changed Ada’s credit sale');
+  expect(eventNote(correction)).toBeNull();
 
   await db.query("SELECT adjust_stock($1,-3,'Rats')", [rice]);
   const adjustment = await latest();
@@ -94,6 +103,26 @@ it('shows one plain sentence for each thing staff did', async () => {
   expect(eventTitle(await latest())).toBe(
     'Changed Cashier from cashier to manager',
   );
+});
+
+it('names a deleted product or vendor, not the old records it leaves behind', async () => {
+  await nextAction();
+  const rice = await product();
+  const mill = await scalar(
+    "INSERT INTO vendors(name) VALUES('Mill') RETURNING id",
+  );
+  await db.query('SELECT record_restock($1,$2,2,120)', [mill, rice]);
+  await nextAction();
+
+  await db.query('DELETE FROM vendors WHERE id=$1', [mill]);
+  const vendor = await latest();
+  expect(vendor.kind).toBe('vendor');
+  expect(eventTitle(vendor)).toBe('Deleted vendor Mill');
+
+  await db.query('DELETE FROM products WHERE id=$1', [rice]);
+  const deleted = await latest();
+  expect(deleted.kind).toBe('stock');
+  expect(eventTitle(deleted)).toBe('Deleted product Rice');
 });
 
 it('shows changed values as before and after, without the PIN', async () => {
