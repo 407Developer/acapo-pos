@@ -308,6 +308,7 @@ describe('v2 migration and accounting', () => {
     await db.exec('RESET ROLE');
   });
   it('submits expenses with no debit, approves once with fallback, and records the expense', async () => {
+    await db.exec("UPDATE accounts SET balance=30000 WHERE id='ACC_1'");
     const request = await scalar(
       "SELECT record_expense_entry('Fuel','Generator',12000)",
     );
