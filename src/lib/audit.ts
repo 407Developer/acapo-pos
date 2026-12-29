@@ -277,6 +277,7 @@ export function auditCsv(events: AuditEvent[]) {
     eventTitle(event),
     String(eventNote(event) ?? ''),
     event.entries
+      .filter((entry) => entry.table !== 'access')
       .map((entry) => `${entryTitle(entry)} (${entryLines(entry).join('; ')})`)
       .join('\n'),
   ]);

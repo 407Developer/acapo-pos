@@ -199,6 +199,21 @@ it('keeps the audit trail away from cashiers', async () => {
   ).toBeGreaterThan(0);
 });
 
+it('leaves the details of a sign-in empty in the export', () => {
+  const csv = auditCsv([
+    {
+      at: '2026-12-29T10:00:00Z',
+      actor_id: 'a',
+      actor_name: 'Ada',
+      kind: 'access',
+      entries: [
+        { id: '1', table: 'access', action: 'LOGIN', old: null, new: null },
+      ],
+    },
+  ]);
+  expect(csv.split('\r\n')[1]).toMatch(/"Signed in","",""$/);
+});
+
 it('stops spreadsheet formulas in the export', () => {
   const csv = auditCsv([
     {
