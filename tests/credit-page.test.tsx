@@ -133,7 +133,7 @@ it('opens a sale as it is now, not as the page first showed it', async () => {
   ];
   fireEvent.click(within(late).getByRole('button', { name: 'Edit' }));
   expect(await screen.findByLabelText('Notes')).toHaveValue('Paid at the shop');
-  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
   fireEvent.click(within(late).getByRole('button', { name: 'Record payment' }));
   expect(await screen.findByLabelText('Amount received')).toHaveValue(80);
 });
