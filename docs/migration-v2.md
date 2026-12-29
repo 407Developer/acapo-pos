@@ -44,3 +44,7 @@ FROM restock_orders ORDER BY created_at DESC LIMIT 20;
 ```
 
 Run the smoke test in the deployment guide with test data. Historical audit events start when v2 is applied; they are not fabricated for earlier activity. Restoring a database backup is the rollback path for a failed operational rollout; removing constraints or reinstalling the old unchecked functions is not a financial rollback.
+
+## Customer records in v5
+
+v5 creates one customer for each different name and email pair on existing credit sales, and one item for each existing sale. It cannot tell that two spellings are the same person, so check the Customers page afterward.
