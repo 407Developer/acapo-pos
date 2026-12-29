@@ -15,45 +15,49 @@ export function Dialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const panel = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
+    const dialog = panel.current;
     const opener = document.activeElement;
-    panel.current?.focus();
+    dialog?.showModal();
+    dialog?.focus();
     return () => {
+      dialog?.close();
       if (opener instanceof HTMLElement) opener.focus();
     };
   }, []);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !busy) onClose();
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      if (!busy) onClose();
     };
     document.addEventListener('keydown', close);
     return () => document.removeEventListener('keydown', close);
   }, [busy, onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 p-4 flex items-center justify-center">
-      <div
-        ref={panel}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        className="bg-white rounded-xl p-5 w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4 outline-none"
-      >
-        <h2 className="font-semibold text-lg break-words">{title}</h2>
-        {error && (
-          <p
-            role="alert"
-            className="p-3 rounded-lg text-sm bg-red-100 text-red-800"
-          >
-            {error}
-          </p>
-        )}
-        {children}
-      </div>
-    </div>
+    <dialog
+      ref={panel}
+      aria-label={title}
+      tabIndex={-1}
+      onClose={(event) => {
+        if (!event.currentTarget.open) onClose();
+      }}
+      className="m-auto bg-white text-foreground rounded-xl p-5 w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto space-y-4 outline-none backdrop:bg-black/50"
+    >
+      <h2 className="font-semibold text-lg break-words">{title}</h2>
+      {error && (
+        <p
+          role="alert"
+          className="p-3 rounded-lg text-sm bg-red-100 text-red-800"
+        >
+          {error}
+        </p>
+      )}
+      {children}
+    </dialog>
   );
 }
