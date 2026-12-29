@@ -144,3 +144,25 @@ it('edits the customer as saved now, not as the page first showed them', async (
   fireEvent.click(within(ada).getByRole('button', { name: 'Edit' }));
   expect(await screen.findByLabelText('Notes')).toHaveValue('Moved shop');
 });
+
+it('opens one customer at a time so details cannot mix', async () => {
+  const replies: Record<string, (value: unknown) => void> = {};
+  mocks.from.mockReturnValue({
+    select: () => ({
+      eq: (_: string, id: string) => ({
+        single: () => new Promise((resolve) => (replies[id] = resolve)),
+      }),
+    }),
+  });
+  render(<CustomersPage />);
+  await screen.findByText('Ada');
+  const [editAda, editBola] = screen.getAllByRole('button', { name: 'Edit' });
+  fireEvent.click(editAda);
+  fireEvent.click(editBola);
+  fireEvent.click(screen.getByRole('button', { name: 'Add customer' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(Object.keys(replies)).toEqual(['c1']);
+  replies.c1({ data: customers[0], error: null });
+  expect(await screen.findByLabelText(/^Customer name/)).toHaveValue('Ada');
+  expect(editBola).toBeEnabled();
+});

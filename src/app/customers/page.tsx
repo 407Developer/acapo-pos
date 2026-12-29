@@ -106,8 +106,9 @@ export default function CustomersPage() {
           Customers
         </h1>
         <Button
+          disabled={!!opening}
           onClick={() => setDialog({})}
-          className={`${actionClass} bg-blue-600 text-white hover:bg-blue-700`}
+          className={`${actionClass} bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50`}
         >
           <Plus className="w-4 h-4" /> Add customer
         </Button>
@@ -213,8 +214,9 @@ export default function CustomersPage() {
                   </Link>
                   <Button
                     busy={opening === customer.id}
+                    disabled={!!opening}
                     onClick={() => edit(customer.id)}
-                    className={`${actionClass} text-gray-700 bg-gray-100 hover:bg-gray-200`}
+                    className={`${actionClass} text-gray-700 bg-gray-100 hover:bg-gray-200 disabled:opacity-50`}
                   >
                     <Pencil className="w-4 h-4" /> Edit
                   </Button>
