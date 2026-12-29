@@ -21,11 +21,11 @@ async function loadPayments(saleId: string) {
   const names = new Map(staff.data.map((s) => [s.id, s.full_name]));
   return payments.data.map((p) => ({
     ...p,
-    source: p.reference.startsWith('credit_')
-      ? 'Paid online with Paystack'
+    source: p.created_by
+      ? `Recorded by ${names.get(p.created_by) ?? 'staff'}`
       : p.reference.startsWith('legacy_')
         ? 'Earlier record'
-        : `Recorded by ${names.get(p.created_by) ?? 'staff'}`,
+        : 'Paid online with Paystack',
   }));
 }
 

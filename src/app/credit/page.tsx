@@ -79,8 +79,10 @@ export default function CreditPage() {
   const [version, setVersion] = useState(0);
   const [list, setList] = useState<{ sales: CreditSale[]; count: number }>();
   const [totals, setTotals] = useState<Record<string, number>>();
+  const [totalsFailed, setTotalsFailed] = useState(false);
   const [listError, setListError] = useState('');
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [opening, setOpening] = useState('');
   const [linkBusyId, setLinkBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<{
     type: 'success' | 'error';
@@ -122,8 +124,10 @@ export default function CreditPage() {
   useEffect(() => {
     let active = true;
     async function load() {
-      const { data } = await supabase.rpc('get_report_summary');
-      if (active && data) setTotals(data);
+      const { data, error } = await supabase.rpc('get_report_summary');
+      if (!active) return;
+      setTotals(error ? undefined : data);
+      setTotalsFailed(Boolean(error));
     }
     load();
     return () => {
@@ -133,6 +137,28 @@ export default function CreditPage() {
 
   const closeDialog = useCallback(() => setDialog(null), []);
 
+  async function openDialog(
+    kind: OpenDialog['kind'],
+    { id }: CreditSale,
+    reason?: string,
+  ) {
+    if (opening) return;
+    setOpening(`${kind} ${id}`);
+    setMessage(null);
+    const { data, error } = await supabase
+      .from('credit_sales')
+      .select('*')
+      .eq('id', id)
+      .single();
+    setOpening('');
+    if (error)
+      setMessage({
+        type: 'error',
+        text: errorText(error, 'Could not open this credit sale'),
+      });
+    else setDialog({ kind, sale: data, reason });
+  }
+
   function saved(text: string) {
     setDialog(null);
     setMessage({ type: 'success', text });
@@ -141,12 +167,11 @@ export default function CreditPage() {
 
   async function createPaymentLink(sale: CreditSale) {
     if (!sale.customer_email) {
-      setDialog({
-        kind: 'edit',
+      return openDialog(
+        'edit',
         sale,
-        reason: 'Add the customer’s email, then create the payment link again.',
-      });
-      return;
+        'Add the customer’s email, then create the payment link again.',
+      );
     }
     setLinkBusyId(sale.id);
     setMessage(null);
@@ -235,6 +260,12 @@ export default function CreditPage() {
           </div>
         ))}
       </dl>
+
+      {totalsFailed && (
+        <p role="alert" className="mb-6 text-sm text-red-700">
+          Could not load the totals. Refresh the page.
+        </p>
+      )}
 
       <RecordCreditForm
         onRecorded={() =>
@@ -326,7 +357,7 @@ export default function CreditPage() {
                       <span className="text-gray-600">
                         · paid {formatNaira(sale.amount_paid)}
                         {sale.status !== 'paid' &&
-                          ` · owed ${formatNaira(balance(sale))}`}
+                          ` · ${sale.status === 'written_off' ? 'written off' : 'owed'} ${formatNaira(balance(sale))}`}
                       </span>
                     </p>
                     <p
@@ -354,7 +385,8 @@ export default function CreditPage() {
                     {sale.status === 'outstanding' ? (
                       <>
                         <Button
-                          onClick={() => setDialog({ kind: 'payment', sale })}
+                          busy={opening === `payment ${sale.id}`}
+                          onClick={() => openDialog('payment', sale)}
                           className={twMerge(
                             actionClass,
                             'text-green-700 bg-green-50 hover:bg-green-100',
@@ -375,7 +407,8 @@ export default function CreditPage() {
                       </>
                     ) : (
                       <Button
-                        onClick={() => setDialog({ kind: 'payment', sale })}
+                        busy={opening === `payment ${sale.id}`}
+                        onClick={() => openDialog('payment', sale)}
                         className={twMerge(
                           actionClass,
                           'text-blue-700 bg-blue-50 hover:bg-blue-100',
@@ -385,7 +418,8 @@ export default function CreditPage() {
                       </Button>
                     )}
                     <Button
-                      onClick={() => setDialog({ kind: 'edit', sale })}
+                      busy={opening === `edit ${sale.id}`}
+                      onClick={() => openDialog('edit', sale)}
                       className={twMerge(
                         actionClass,
                         'text-gray-700 bg-gray-100 hover:bg-gray-200',
@@ -395,7 +429,8 @@ export default function CreditPage() {
                     </Button>
                     {isManager && sale.status === 'outstanding' && (
                       <Button
-                        onClick={() => setDialog({ kind: 'write-off', sale })}
+                        busy={opening === `write-off ${sale.id}`}
+                        onClick={() => openDialog('write-off', sale)}
                         className={twMerge(
                           actionClass,
                           'text-red-700 bg-red-50 hover:bg-red-100',
