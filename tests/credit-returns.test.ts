@@ -164,6 +164,20 @@ it('keeps an old report the same when goods come back later', async () => {
   expect(now).not.toHaveProperty('Rice');
 });
 
+it('leaves products without sales in the period out of the top products', async () => {
+  const rice = await product();
+  const sale = await creditSale([[rice, 1]]);
+  await db.query('SELECT record_credit_payment($1,50)', [sale]);
+  await db.query(
+    "UPDATE credit_payments SET created_at=now()-interval '3 days' WHERE credit_sale_id=$1",
+    [sale],
+  );
+  const report = await scalar<{ top_products: object[] }>(
+    "SELECT get_report_summary(now()-interval '2 days',now()-interval '1 day')",
+  );
+  expect(report.top_products).toEqual([]);
+});
+
 it('shares a payment between products without adding kobo', async () => {
   const names = ['Rice', 'Oil', 'Salt'];
   const goods = [];

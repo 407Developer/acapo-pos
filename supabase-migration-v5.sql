@@ -309,7 +309,7 @@ BEGIN
         SELECT i.product_name,i.quantity*i.unit_price revenue FROM transaction_items i JOIN transactions t ON t.id=i.transaction_id WHERE t.created_at>=p_from AND t.created_at<p_to
         UNION ALL SELECT product_name,sign*paid*held/nullif(sum(held) OVER(PARTITION BY credit_sale_id,sign),0) FROM credit_at
         UNION ALL SELECT i.product_name,-r.refund_amount FROM sale_returns r JOIN transaction_items i ON i.id=r.transaction_item_id WHERE r.created_at>=p_from AND r.created_at<p_to
-      ) sales WHERE sales.revenue<>0 GROUP BY product_name ORDER BY sum(sales.revenue) DESC LIMIT 5) s));
+      ) sales WHERE sales.revenue<>0 GROUP BY product_name HAVING round(sum(sales.revenue),2)<>0 ORDER BY sum(sales.revenue) DESC LIMIT 5) s));
   RETURN result;
 END $$;
 
