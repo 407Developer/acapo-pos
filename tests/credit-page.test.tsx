@@ -298,6 +298,10 @@ it('gives several products to a customer found by search, once per try', async (
     screen.queryByRole('list', { name: 'Matching customers' }),
   ).not.toBeInTheDocument();
   expect(screen.getByLabelText('Customer')).toHaveValue('');
+
+  fireEvent.click(record);
+  expect(await screen.findByText('Choose a customer')).toBeInTheDocument();
+  expect(screen.queryByText(/Credit sale recorded/)).not.toBeInTheDocument();
 });
 
 it('tells the manager how much to give back for returned goods', async () => {

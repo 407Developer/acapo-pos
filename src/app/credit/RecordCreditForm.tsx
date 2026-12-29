@@ -19,9 +19,11 @@ const blank = {
 
 export function RecordCreditForm({
   version,
+  onSubmit,
   onRecorded,
 }: {
   version: number;
+  onSubmit: () => void;
   onRecorded: () => void;
 }) {
   const [products, setProducts] = useState<
@@ -70,6 +72,7 @@ export function RecordCreditForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    onSubmit();
     if (!form.customer) {
       setError('Choose a customer');
       return;
@@ -112,14 +115,6 @@ export function RecordCreditForm({
       <h2 className="text-lg font-semibold text-gray-900">
         Give goods on credit
       </h2>
-      {error && (
-        <p
-          role="alert"
-          className="p-3 rounded-lg text-sm bg-red-100 text-red-800"
-        >
-          {error}
-        </p>
-      )}
       <CustomerPicker
         customer={form.customer}
         onChange={(customer) => set({ customer })}
@@ -198,6 +193,14 @@ export function RecordCreditForm({
             onChange={(e) => set({ notes: e.target.value })}
           />
         </div>
+        {error && (
+          <p
+            role="alert"
+            className="p-3 rounded-lg text-sm bg-red-100 text-red-800"
+          >
+            {error}
+          </p>
+        )}
         <Button
           busy={busy}
           className="w-full sm:w-auto min-h-11 bg-blue-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"

@@ -11,6 +11,7 @@ import {
   Link2,
   Pencil,
   Undo2,
+  X,
   XCircle,
 } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
@@ -266,23 +267,33 @@ function CreditSales() {
         <div
           role={message.type === 'error' ? 'alert' : 'status'}
           className={twMerge(
-            'mb-4 p-3 rounded-lg text-sm',
+            'sticky top-20 lg:top-4 z-30 mb-4 p-3 rounded-lg text-sm shadow-md flex items-start gap-3',
             message.type === 'success'
               ? 'bg-green-100 text-green-800'
               : 'bg-red-100 text-red-800',
           )}
         >
-          {message.text}
-          {message.link && (
-            <a
-              href={message.link}
-              target="_blank"
-              rel="noreferrer"
-              className="block mt-1 underline break-all"
-            >
-              {message.link}
-            </a>
-          )}
+          <div className="flex-1 min-w-0">
+            {message.text}
+            {message.link && (
+              <a
+                href={message.link}
+                target="_blank"
+                rel="noreferrer"
+                className="block mt-1 underline break-all"
+              >
+                {message.link}
+              </a>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label="Close message"
+            onClick={() => setMessage(null)}
+            className="-m-2 min-h-11 min-w-11 flex items-center justify-center"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -315,6 +326,7 @@ function CreditSales() {
 
       <RecordCreditForm
         version={version}
+        onSubmit={() => setMessage(null)}
         onRecorded={() =>
           saved('Credit sale recorded — goods released, awaiting payment')
         }
