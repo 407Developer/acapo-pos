@@ -25,6 +25,11 @@ export default function LoginPage() {
     });
 
     if (authError) {
+      if (authError.code === 'invalid_credentials')
+        fetch('/api/login-failed', {
+          method: 'POST',
+          body: JSON.stringify({ email }),
+        }).catch(() => {});
       setError(authError.message);
       setLoading(false);
       return;

@@ -28,6 +28,7 @@ For a fresh Supabase database, run these files in SQL Editor in this order:
 7. `supabase-migration-v3.sql`
 8. `supabase-migration-v4.sql`
 9. `supabase-migration-v5.sql`
+10. `supabase-migration-v6.sql`
 
 Existing installations need only the files after the last one they applied; `SELECT version FROM schema_migrations` lists them from v2 on. Read [the v2 guide](docs/migration-v2.md) before applying v2 to existing data. Apply a migration before you deploy the app version that needs it. If you rerun v2, rerun every later file after it, in order. Migration files are committed for operator review; the app does not run them on startup.
 
@@ -44,7 +45,7 @@ Set `BOOTSTRAP_ADMIN_EMAIL` to the owner's email for the first profile, visit `/
 - **Returns:** managers/admins select a POS sale item and quantity, record a reason, and choose whether units return to stock. The original price/cost allocations are reversed. Customer refunds are paid manually. Credit goods are returned from the credit sale itself: the value first lowers what the customer owes, and only money already paid above the new total is refunded. Goods from sales that were settled before migration v2 are returned on the Returns page.
 - **Stock adjustments:** add/remove whole units with a reason. A reduction cannot exceed stock. Existing inventory edits change product details/prices; physical quantity changes use the adjustment page.
 - **Reports:** date-filtered collected revenue, original costs, gross profit, credit receipts, bad debt, restock payments, refunds, stock movements, and top products. Current inventory, reserves, and outstanding balances include all dates. Dates use Lagos time. Legacy estimated and unknown costs are disclosed.
-- **Audit:** database triggers record inserts, updates, and deletions, including RPC and webhook writes. The audit page is for managers and admins only. It shows each action once in plain words with its related changes, filters by date, staff and activity, and exports the matching events as CSV. PIN hashes and full bank account numbers are omitted from audit payloads. The browser cannot write or delete audit records.
+- **Audit:** database triggers record inserts, updates, and deletions, including RPC and webhook writes. The audit page is for managers and admins only. It shows each action once in plain words with its related changes, filters by date, staff and activity, and exports the matching events as CSV. It also lists sign-ins, wrong passwords, wrong PINs, and PIN blocks. Wrong passwords are reported by the login page before anyone is signed in, so treat them as a hint and not as proof. Only staff emails are listed, at most five times per person in 15 minutes; attempts made directly against Supabase are not listed. PIN hashes and full bank account numbers are omitted from audit payloads. The browser cannot write or delete audit records.
 - **Password recovery:** `/forgot-password` sends a Supabase reset email; `/reset-password` validates the session and saves the new password. Configure the redirect URLs described in the deployment guide.
 
 ## Verification

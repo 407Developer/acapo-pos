@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 export const admin = '00000000-0000-4000-8000-000000000001';
 export const cashier = '00000000-0000-4000-8000-000000000002';
 export const manager = '00000000-0000-4000-8000-000000000003';
-export const currentMigrations = ['v2', 'v3', 'v4', 'v5'];
+export const currentMigrations = ['v2', 'v3', 'v4', 'v5', 'v6'];
 export let db: PGlite;
 
 export function migrationSql(name: string) {
@@ -77,7 +77,7 @@ export function setupDatabase(afterV2 = '') {
   beforeAll(async () => {
     db = new PGlite();
     await db.exec(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
-      CREATE SCHEMA auth; CREATE TABLE auth.users(id UUID PRIMARY KEY);
+      CREATE SCHEMA auth; CREATE TABLE auth.users(id UUID PRIMARY KEY, email TEXT, last_sign_in_at TIMESTAMPTZ);
       CREATE FUNCTION auth.uid() RETURNS UUID LANGUAGE sql AS $$ SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
       CREATE FUNCTION auth.role() RETURNS TEXT LANGUAGE sql AS $$ SELECT coalesce(nullif(current_setting('request.jwt.claim.role',true),''),'service_role') $$;
       GRANT USAGE ON SCHEMA public,auth TO anon,authenticated,service_role;

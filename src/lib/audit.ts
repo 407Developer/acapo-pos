@@ -29,6 +29,7 @@ export const activities: Record<string, string> = {
   stock: 'Products and stock',
   vendor: 'Vendors',
   staff: 'Staff',
+  access: 'Sign-ins and PINs',
   other: 'Other',
 };
 
@@ -50,6 +51,13 @@ const records: Record<string, string> = {
   transactions: 'sale',
   user_profiles: 'staff member',
   vendors: 'vendor',
+};
+
+const accessTitles: Record<string, string> = {
+  LOGIN: 'Signed in',
+  LOGIN_FAILED: 'Wrong password reported at login',
+  PIN_FAILED: 'Entered a wrong PIN',
+  PIN_LOCKED: 'Blocked for a while after too many PIN attempts',
 };
 
 const verbs: Record<string, string> = {
@@ -98,6 +106,8 @@ function changedFields({ old, new: now }: AuditEntry) {
 }
 
 export function entryTitle(entry: AuditEntry) {
+  if (entry.table === 'access')
+    return accessTitles[entry.action] ?? entry.action;
   const row = entry.new ?? entry.old ?? {};
   const name =
     row.product_name ?? row.customer_name ?? row.full_name ?? row.name;
@@ -267,6 +277,7 @@ export function auditCsv(events: AuditEvent[]) {
     eventTitle(event),
     String(eventNote(event) ?? ''),
     event.entries
+      .filter((entry) => entry.table !== 'access')
       .map((entry) => `${entryTitle(entry)} (${entryLines(entry).join('; ')})`)
       .join('\n'),
   ]);

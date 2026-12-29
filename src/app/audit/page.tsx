@@ -256,26 +256,28 @@ export default function AuditPage() {
                   Note: {note}
                 </p>
               )}
-              <details className="mt-2">
-                <summary className="cursor-pointer py-2 text-sm text-blue-700">
-                  Show what changed
-                </summary>
-                <ul className="grid gap-3 mt-2 lg:grid-cols-2">
-                  {event.entries.map((entry) => (
-                    <li
-                      key={entry.id}
-                      className="min-w-0 rounded-lg bg-slate-50 p-3 text-sm break-words"
-                    >
-                      <p className="font-medium">{entryTitle(entry)}</p>
-                      {entryLines(entry).map((line) => (
-                        <p key={line} className="text-slate-600">
-                          {line}
-                        </p>
-                      ))}
-                    </li>
-                  ))}
-                </ul>
-              </details>
+              {event.kind !== 'access' && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer py-2 text-sm text-blue-700">
+                    Show what changed
+                  </summary>
+                  <ul className="grid gap-3 mt-2 lg:grid-cols-2">
+                    {event.entries.map((entry) => (
+                      <li
+                        key={entry.id}
+                        className="min-w-0 rounded-lg bg-slate-50 p-3 text-sm break-words"
+                      >
+                        <p className="font-medium">{entryTitle(entry)}</p>
+                        {entryLines(entry).map((line) => (
+                          <p key={line} className="text-slate-600">
+                            {line}
+                          </p>
+                        ))}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
             </li>
           );
         })}
