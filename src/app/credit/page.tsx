@@ -30,7 +30,7 @@ import {
   type Filter,
 } from './credit-sale';
 import { EditSaleDialog } from './EditSaleDialog';
-import { fieldClass } from './Field';
+import { fieldClass } from '@/components/Field';
 import { PaymentDialog } from './PaymentDialog';
 import { RecordCreditForm } from './RecordCreditForm';
 import { WriteOffDialog } from './WriteOffDialog';

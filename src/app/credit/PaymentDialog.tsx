@@ -6,7 +6,7 @@ import { Button } from '@/components/Loading';
 import { errorText, formatDateTime, formatNaira } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { balance, type CreditSale } from './credit-sale';
-import { Field } from './Field';
+import { Field } from '@/components/Field';
 
 async function loadPayments(saleId: string) {
   const [payments, staff] = await Promise.all([

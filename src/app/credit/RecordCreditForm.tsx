@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/Loading';
 import { errorText, formatNaira, lagosToday } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import { Field, fieldClass } from './Field';
+import { Field, fieldClass } from '@/components/Field';
 
 const blank = {
   name: '',

@@ -6,7 +6,7 @@ import { Button } from '@/components/Loading';
 import { errorText } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import type { CreditSale } from './credit-sale';
-import { Field } from './Field';
+import { Field } from '@/components/Field';
 
 export function EditSaleDialog({
   sale,

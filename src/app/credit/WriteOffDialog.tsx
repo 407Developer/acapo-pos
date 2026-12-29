@@ -6,7 +6,7 @@ import { Button } from '@/components/Loading';
 import { errorText, formatNaira } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 import { balance, type CreditSale } from './credit-sale';
-import { Field } from './Field';
+import { Field } from '@/components/Field';
 
 export function WriteOffDialog({
   sale,
