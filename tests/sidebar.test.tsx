@@ -8,10 +8,14 @@ const mocks = vi.hoisted(() => ({
   router: { replace: vi.fn() },
   unsubscribe: vi.fn(),
   onAuthStateChange: vi.fn(),
+  rpc: vi.fn(),
 }));
 vi.mock('@/lib/session', () => ({ verifyBrowserSession: mocks.verify }));
 vi.mock('@/lib/supabase', () => ({
-  supabase: { auth: { onAuthStateChange: mocks.onAuthStateChange } },
+  supabase: {
+    auth: { onAuthStateChange: mocks.onAuthStateChange },
+    rpc: mocks.rpc,
+  },
 }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
@@ -21,6 +25,7 @@ import Sidebar from '@/components/Sidebar';
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.rpc.mockResolvedValue({ data: 'cashier', error: null });
   mocks.onAuthStateChange.mockReturnValue({
     data: { subscription: { unsubscribe: mocks.unsubscribe } },
   });
@@ -69,4 +74,23 @@ it('shows a connection retry without exposing pages during an auth outage', asyn
   ).toBeInTheDocument();
   expect(screen.queryByText('Financial dashboard')).not.toBeInTheDocument();
   expect(mocks.router.replace).not.toHaveBeenCalled();
+});
+it('shows the audit trail link to managers and not to cashiers', async () => {
+  mocks.verify.mockResolvedValue(true);
+  const page = (
+    <Sidebar>
+      <div>Financial dashboard</div>
+    </Sidebar>
+  );
+  render(page);
+  expect(
+    await screen.findByRole('link', { name: 'Reports' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Audit Trail' })).toBeNull();
+  cleanup();
+  mocks.rpc.mockResolvedValue({ data: 'manager', error: null });
+  render(page);
+  expect(
+    await screen.findByRole('link', { name: 'Audit Trail' }),
+  ).toBeInTheDocument();
 });

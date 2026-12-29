@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { verifyBrowserSession } from '@/lib/session';
+import { useRole } from '@/lib/use-role';
 import { twMerge } from 'tailwind-merge';
 import { Button, PageSkeleton } from '@/components/Loading';
 import {
@@ -59,6 +60,9 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [authed, setAuthed] = useState(false);
   const [authError, setAuthError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+
+  const { isManager } = useRole(authed);
+  const pages = navItems.filter((item) => item.href !== '/audit' || isManager);
 
   const isPublic = publicPaths.some((p) => pathname.startsWith(p));
 
@@ -157,7 +161,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           <p className="text-xs text-gray-500 mt-1">Financial Controls</p>
         </div>
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
+          {pages.map((item) => {
             const isActive = pathname === item.href;
             return (
               <Link
@@ -217,7 +221,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
             onClick={(e) => e.stopPropagation()}
           >
             <nav className="space-y-1 mt-12">
-              {navItems.map((item) => {
+              {pages.map((item) => {
                 const isActive = pathname === item.href;
                 return (
                   <Link
