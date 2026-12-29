@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 export const admin = '00000000-0000-4000-8000-000000000001';
 export const cashier = '00000000-0000-4000-8000-000000000002';
 export const manager = '00000000-0000-4000-8000-000000000003';
-export const currentMigrations = ['v2', 'v3', 'v4'];
+export const currentMigrations = ['v2', 'v3', 'v4', 'v5'];
 export let db: PGlite;
 
 export function migrationSql(name: string) {
@@ -53,6 +53,26 @@ export async function product(stock = 10, cost = 60, sell = 100) {
   );
 }
 
+export async function customer(name = 'Ada', email: string | null = null) {
+  return scalar('SELECT save_customer(NULL,$1,NULL,$2)', [name, email]);
+}
+
+export async function creditSale(
+  items: [productId: string, quantity: number][],
+  customerId?: string,
+  due: string | null = null,
+) {
+  return scalar(
+    `SELECT record_credit_sale($1,$2,${due ?? 'NULL'},'Call first')`,
+    [
+      JSON.stringify(
+        items.map(([product_id, quantity]) => ({ product_id, quantity })),
+      ),
+      customerId ?? (await customer()),
+    ],
+  );
+}
+
 export function setupDatabase() {
   beforeAll(async () => {
     db = new PGlite();
@@ -70,7 +90,10 @@ export function setupDatabase() {
       INSERT INTO products(id,name,sku,cost_price,sell_price,stock_quantity) VALUES('00000000-0000-4000-8000-000000000010','Legacy','legacy',30,50,5);
       INSERT INTO transactions(id,customer_name) VALUES('00000000-0000-4000-8000-000000000020','Legacy buyer');
       INSERT INTO transaction_items(transaction_id,product_name,quantity,unit_price) VALUES('00000000-0000-4000-8000-000000000020','Legacy',2,50);
-      INSERT INTO restock_orders(product_name,quantity,unit_cost,total_amount,borrowed_from_acc2b) VALUES('Legacy',2,30,60,10);`);
+      INSERT INTO restock_orders(product_name,quantity,unit_cost,total_amount,borrowed_from_acc2b) VALUES('Legacy',2,30,60,10);
+      INSERT INTO credit_sales(customer_name,customer_email,product_name,quantity,unit_price,cost_price,total_amount) VALUES
+        ('Bisi',NULL,'Legacy',2,50,30,100),('bisi ','Bisi@Example.com','Legacy',1,50,30,50),
+        ('Chidi','c1@example.com','Legacy',1,50,30,50),('Chidi','c2@example.com','Legacy',1,50,30,50),('Chidi',NULL,'Legacy',1,50,30,50);`);
     for (const name of currentMigrations) await db.exec(migrationSql(name));
   });
   afterAll(async () => {

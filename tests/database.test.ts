@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   admin,
   cashier,
+  creditSale,
   currentMigrations,
   db,
   fails,
@@ -119,10 +120,7 @@ describe('v2 migration and accounting', () => {
   });
   it('allocates partial credit in exact kobo, deduplicates webhooks, and moves stock only on issue', async () => {
     const id = await product(10, 33.33, 100);
-    const credit = await scalar('SELECT record_credit_sale($1,3,$2)', [
-      id,
-      'Ada',
-    ]);
+    const credit = await creditSale([[id, 3]]);
     expect(
       await scalar('SELECT stock_quantity FROM products WHERE id=$1', [id]),
     ).toBe(7);
@@ -169,10 +167,7 @@ describe('v2 migration and accounting', () => {
   });
   it('rejects overpayment and writes off only the remaining debt', async () => {
     const id = await product();
-    const credit = await scalar('SELECT record_credit_sale($1,1,$2)', [
-      id,
-      'Ada',
-    ]);
+    const credit = await creditSale([[id, 1]]);
     await fails('SELECT record_credit_payment($1,101)', [credit]);
     await db.query("SELECT record_credit_payment($1,40,'part')", [credit]);
     await db.query("SELECT write_off_credit_sale($1,'Uncollectible')", [
