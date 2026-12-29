@@ -1,6 +1,7 @@
 'use client';
 
 import jsPDF from 'jspdf';
+import { formatNaira } from './format';
 
 type ReceiptItem = {
   product_name: string;
@@ -9,86 +10,117 @@ type ReceiptItem = {
 };
 
 type ReceiptData = {
+  title: string;
+  id: string;
   customer_name: string;
+  details: string[];
   items: ReceiptItem[];
-  total: number;
-  date: string;
-  transaction_id: string;
+  summary: [label: string, amount: number][];
 };
 
-export function generateReceipt(data: ReceiptData) {
+const left = 20;
+const right = 190;
+const bottom = 280;
+
+async function addFont(doc: jsPDF, style: 'normal' | 'bold', file: string) {
+  const response = await fetch(`/fonts/${file}`);
+  if (!response.ok) throw new Error('Could not load the receipt font');
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  doc.addFileToVFS(
+    file,
+    Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''),
+  );
+  doc.addFont(file, 'NotoSans', style);
+}
+
+export async function generateReceipt(data: ReceiptData) {
   const doc = new jsPDF();
-  const pageWidth = doc.internal.pageSize.getWidth();
+  await Promise.all([
+    addFont(doc, 'normal', 'noto-sans-regular.ttf'),
+    addFont(doc, 'bold', 'noto-sans-bold.ttf'),
+  ]);
+  const center = (left + right) / 2;
+  let y = 25;
 
-  // Header
-  doc.setFontSize(20);
-  doc.setFont('helvetica', 'bold');
-  doc.text('JOBON LTD', pageWidth / 2, 25, { align: 'center' });
-
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text('POS Financial Controls', pageWidth / 2, 32, { align: 'center' });
-
-  // Line
-  doc.setDrawColor(0);
-  doc.setLineWidth(0.5);
-  doc.line(20, 38, pageWidth - 20, 38);
-
-  // Transaction details
-  doc.setFontSize(9);
-  doc.text(`Date: ${data.date}`, 20, 48);
-  doc.text(`Customer: ${data.customer_name}`, 20, 55);
-  doc.text(`Ref: ${data.transaction_id.slice(0, 8).toUpperCase()}`, 20, 62);
-
-  // Line
-  doc.line(20, 68, pageWidth - 20, 68);
-
-  // Table header
-  let y = 78;
-  doc.setFont('helvetica', 'bold');
-  doc.text('Item', 20, y);
-  doc.text('Qty', 110, y);
-  doc.text('Price', 130, y);
-  doc.text('Total', 160, y);
-
-  doc.line(20, y + 3, pageWidth - 20, y + 3);
-
-  // Items
-  doc.setFont('helvetica', 'normal');
-  y += 12;
-  for (const item of data.items) {
-    doc.text(item.product_name, 20, y);
-    doc.text(String(item.quantity), 115, y);
-    doc.text(`₦${item.unit_price.toLocaleString()}`, 130, y);
-    doc.text(`₦${(item.unit_price * item.quantity).toLocaleString()}`, 155, y);
-    y += 8;
+  function room(height: number) {
+    if (y + height <= bottom) return false;
+    doc.addPage();
+    y = 25;
+    return true;
   }
 
-  // Total line
-  doc.line(20, y, pageWidth - 20, y);
-  y += 8;
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.text('TOTAL', 110, y);
-  doc.text(`₦${data.total.toLocaleString()}`, 150, y);
+  function tableHeader() {
+    doc.setFont('NotoSans', 'bold');
+    doc.text('Item', left, y);
+    doc.text('Qty', 120, y, { align: 'right' });
+    doc.text('Price', 155, y, { align: 'right' });
+    doc.text('Total', right, y, { align: 'right' });
+    doc.line(left, y + 3, right, y + 3);
+    doc.setFont('NotoSans', 'normal');
+    y += 9;
+  }
 
-  // Footer
+  doc.setFont('NotoSans', 'bold');
+  doc.setFontSize(20);
+  doc.text('JOBON LTD', center, y, { align: 'center' });
+  doc.setFontSize(12);
+  doc.text(data.title, center, y + 8, { align: 'center' });
+  doc.setFontSize(9);
+  doc.setFont('NotoSans', 'normal');
+  doc.setLineWidth(0.3);
+  y += 22;
+
+  const details = [
+    `Customer: ${data.customer_name}`,
+    `Ref: ${data.id.slice(0, 8).toUpperCase()}`,
+    ...data.details,
+  ];
+  for (const line of doc.splitTextToSize(
+    details.join('\n').normalize(),
+    right - left,
+  )) {
+    doc.text(line, left, y);
+    y += 6;
+  }
+  y += 6;
+  tableHeader();
+
+  for (const item of data.items) {
+    const name = doc.splitTextToSize(item.product_name.normalize(), 85);
+    if (room(name.length * 5)) tableHeader();
+    doc.text(name, left, y);
+    doc.text(String(item.quantity), 120, y, { align: 'right' });
+    doc.text(formatNaira(item.unit_price), 155, y, { align: 'right' });
+    doc.text(formatNaira(item.unit_price * item.quantity), right, y, {
+      align: 'right',
+    });
+    y += name.length * 5 + 3;
+  }
+
+  room(data.summary.length * 7 + 22);
+  doc.line(left, y - 2, right, y - 2);
+  y += 5;
+  data.summary.forEach(([label, amount], index) => {
+    if (index === data.summary.length - 1) {
+      doc.setFont('NotoSans', 'bold');
+      doc.setFontSize(12);
+    }
+    doc.text(label, 155, y, { align: 'right' });
+    doc.text(formatNaira(amount), right, y, { align: 'right' });
+    y += 7;
+  });
+
+  doc.setFont('NotoSans', 'normal');
   doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.text('Thank you for your business!', pageWidth / 2, y + 15, {
+  doc.text('Thank you for your business!', center, y + 8, { align: 'center' });
+  doc.text('Jobon Ltd — Quality Materials, Trusted Service', center, y + 13, {
     align: 'center',
   });
-  doc.text(
-    'Jobon Ltd — Quality Materials, Trusted Service',
-    pageWidth / 2,
-    y + 22,
-    { align: 'center' },
-  );
 
   return doc;
 }
 
-export function downloadReceipt(data: ReceiptData) {
-  const doc = generateReceipt(data);
-  doc.save(`receipt-${data.transaction_id.slice(0, 8)}.pdf`);
+export async function downloadReceipt(data: ReceiptData) {
+  const doc = await generateReceipt(data);
+  doc.save(`${data.title.toLowerCase()}-${data.id.slice(0, 8)}.pdf`);
 }

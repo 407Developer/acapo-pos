@@ -79,7 +79,10 @@ it('combines products in one checkout and loads the exact returned transaction r
   );
   await waitFor(() =>
     expect(mocks.download).toHaveBeenCalledWith(
-      expect.objectContaining({ transaction_id: 'returned-id', total: 250 }),
+      expect.objectContaining({
+        id: 'returned-id',
+        summary: [['TOTAL', 250]],
+      }),
     ),
   );
   expect(mocks.rpc).toHaveBeenCalledWith(

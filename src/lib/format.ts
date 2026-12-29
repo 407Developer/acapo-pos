@@ -16,7 +16,7 @@ const lagosDate = new Intl.DateTimeFormat('en-CA', {
 });
 
 export function formatNaira(amount: number | string) {
-  return `₦${naira.format(Number(amount))}`;
+  return `₦${naira.format(Number(amount))}`.replace('₦-', '-₦');
 }
 
 export function formatDay(date: string) {

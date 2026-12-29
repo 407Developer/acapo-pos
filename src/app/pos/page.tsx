@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Button, PageSkeleton } from '@/components/Loading';
+import { formatDateTime } from '@/lib/format';
 import { downloadReceipt } from '@/lib/receipt';
 import { ShoppingCart, Trash2 } from 'lucide-react';
 
@@ -84,12 +85,13 @@ export default function PosPage() {
       throw new Error(
         'Sale saved. Receipt could not load; use Download receipt to retry.',
       );
-    downloadReceipt({
+    await downloadReceipt({
+      title: 'RECEIPT',
+      id,
       customer_name: tx.customer_name,
-      transaction_id: id,
+      details: [`Date: ${formatDateTime(tx.created_at)}`],
       items,
-      total: Number(tx.amount_received),
-      date: new Date(tx.created_at).toLocaleString(),
+      summary: [['TOTAL', tx.amount_received]],
     });
   }
   async function checkout() {
