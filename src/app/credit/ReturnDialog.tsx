@@ -22,6 +22,7 @@ export function ReturnDialog({
   const [quantity, setQuantity] = useState('1');
   const [reason, setReason] = useState('');
   const [restock, setRestock] = useState(true);
+  const [returnKey] = useState(() => crypto.randomUUID());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -30,7 +31,9 @@ export function ReturnDialog({
   const valid =
     Number.isInteger(count) && count > 0 && count <= keptQuantity(item);
   const value = item.unit_price * count;
-  const refund = Math.max(0, sale.amount_paid - (sale.total_amount - value));
+  const refund = Number(
+    Math.max(0, sale.amount_paid - (sale.total_amount - value)).toFixed(2),
+  );
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -45,6 +48,8 @@ export function ReturnDialog({
       p_quantity: count,
       p_reason: reason,
       p_restock: restock,
+      p_refund: refund,
+      p_key: returnKey,
     });
     setBusy(false);
     if (error) setError(errorText(error, 'Could not record the return'));

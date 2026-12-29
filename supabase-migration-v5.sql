@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS credit_returns (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(), credit_sale_item_id UUID NOT NULL REFERENCES credit_sale_items(id),
   quantity INT NOT NULL CHECK(quantity>0), amount NUMERIC(12,2) NOT NULL, refund_amount NUMERIC(12,2) NOT NULL CHECK(refund_amount>=0),
   cost_amount NUMERIC(12,2) NOT NULL, expense_amount NUMERIC(12,2) NOT NULL,
-  reason TEXT NOT NULL CHECK(length(trim(reason))>0), restock BOOLEAN NOT NULL,
+  reason TEXT NOT NULL CHECK(length(trim(reason))>0), restock BOOLEAN NOT NULL, return_key UUID UNIQUE,
   created_by UUID REFERENCES auth.users(id), created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS credit_returns_item ON credit_returns(credit_sale_item_id);
@@ -215,24 +215,36 @@ BEGIN
   RETURN payment;
 END $$;
 
-CREATE OR REPLACE FUNCTION record_credit_return(p_item_id UUID,p_quantity INT,p_reason TEXT,p_restock BOOLEAN DEFAULT true)
-RETURNS UUID LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
-DECLARE i RECORD; sale RECORD; split RECORD; returned INT; value NUMERIC; new_total NUMERIC; new_cost NUMERIC; new_paid NUMERIC; result UUID;
+CREATE OR REPLACE FUNCTION record_credit_return(p_item_id UUID,p_quantity INT,p_reason TEXT,p_restock BOOLEAN DEFAULT true,
+  p_refund NUMERIC DEFAULT NULL,p_key UUID DEFAULT NULL) RETURNS UUID
+LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE i RECORD; sale RECORD; existing RECORD; split RECORD; returned INT; value NUMERIC; new_total NUMERIC; new_cost NUMERIC; new_paid NUMERIC; result UUID;
 BEGIN
   PERFORM app_require_role(true); PERFORM app_lock_accounts();
   SELECT * INTO i FROM credit_sale_items WHERE id=p_item_id;
   IF NOT FOUND THEN RAISE EXCEPTION 'Credit sale item not found'; END IF;
   SELECT * INTO sale FROM credit_sales WHERE id=i.credit_sale_id FOR UPDATE;
+  SELECT * INTO existing FROM credit_returns WHERE return_key=p_key;
+  IF FOUND THEN
+    IF (existing.credit_sale_item_id,existing.quantity,existing.restock) IS DISTINCT FROM (p_item_id,p_quantity,p_restock) THEN
+      RAISE EXCEPTION 'This return was already recorded. Close the form and check the sale.';
+    END IF;
+    RETURN existing.id;
+  END IF;
   IF sale.status='written_off' THEN RAISE EXCEPTION 'A written-off sale cannot take returns'; END IF;
+  IF EXISTS(SELECT 1 FROM credit_payments WHERE credit_sale_id=sale.id AND transaction_id IS NULL) THEN
+    RAISE EXCEPTION 'This sale was paid before credit returns existed. Return its goods on the Returns page.';
+  END IF;
   IF p_quantity IS NULL OR p_quantity<=0 OR nullif(trim(p_reason),'') IS NULL OR p_restock IS NULL THEN RAISE EXCEPTION 'Positive quantity and reason required'; END IF;
   SELECT coalesce(sum(quantity),0) INTO returned FROM credit_returns WHERE credit_sale_item_id=i.id;
   IF returned+p_quantity>i.quantity THEN RAISE EXCEPTION 'Return quantity exceeds sold quantity'; END IF;
   value:=i.unit_price*p_quantity; new_total:=sale.total_amount-value; new_cost:=sale.total_cost-i.cost_price*p_quantity;
   new_paid:=least(sale.amount_paid,new_total);
+  IF p_refund<>sale.amount_paid-new_paid THEN RAISE EXCEPTION 'The debt changed while this form was open. Close it and open it again.'; END IF;
   SELECT * INTO split FROM app_credit_split(sale.id,new_paid,new_total,new_cost);
   PERFORM app_allocate(new_paid-sale.amount_paid,split.cost,split.expense,'Credit return '||i.id);
-  INSERT INTO credit_returns(credit_sale_item_id,quantity,amount,refund_amount,cost_amount,expense_amount,reason,restock,created_by)
-    VALUES(i.id,p_quantity,value,sale.amount_paid-new_paid,-split.cost,-split.expense,trim(p_reason),p_restock,auth.uid()) RETURNING id INTO result;
+  INSERT INTO credit_returns(credit_sale_item_id,quantity,amount,refund_amount,cost_amount,expense_amount,reason,restock,return_key,created_by)
+    VALUES(i.id,p_quantity,value,sale.amount_paid-new_paid,-split.cost,-split.expense,trim(p_reason),p_restock,p_key,auth.uid()) RETURNING id INTO result;
   UPDATE credit_sales SET total_amount=new_total,total_cost=new_cost,amount_paid=new_paid,
     status=CASE WHEN new_total=0 THEN 'returned' WHEN new_paid=new_total THEN 'paid' ELSE 'outstanding' END,
     resolved_at=CASE WHEN new_paid=new_total THEN coalesce(resolved_at,now()) END WHERE id=sale.id;
@@ -348,10 +360,10 @@ BEGIN
 END $$;
 
 REVOKE ALL ON FUNCTION list_customers(),save_customer(UUID,TEXT,TEXT,TEXT,NUMERIC,TEXT),record_credit_sale(JSONB,UUID,DATE,TEXT,UUID),
-  update_credit_sale(UUID,DATE,TEXT),record_credit_return(UUID,INT,TEXT,BOOLEAN),log_credit_movement(),
+  update_credit_sale(UUID,DATE,TEXT),record_credit_return(UUID,INT,TEXT,BOOLEAN,NUMERIC,UUID),log_credit_movement(),
   app_credit_split(UUID,NUMERIC,NUMERIC,NUMERIC) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION list_customers(),save_customer(UUID,TEXT,TEXT,TEXT,NUMERIC,TEXT),record_credit_sale(JSONB,UUID,DATE,TEXT,UUID),
-  update_credit_sale(UUID,DATE,TEXT),record_credit_return(UUID,INT,TEXT,BOOLEAN) TO authenticated,service_role;
+  update_credit_sale(UUID,DATE,TEXT),record_credit_return(UUID,INT,TEXT,BOOLEAN,NUMERIC,UUID) TO authenticated,service_role;
 GRANT EXECUTE ON FUNCTION app_credit_split(UUID,NUMERIC,NUMERIC,NUMERIC) TO service_role;
 
 INSERT INTO schema_migrations(version) VALUES('v5') ON CONFLICT DO NOTHING;

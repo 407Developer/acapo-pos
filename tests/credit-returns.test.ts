@@ -184,6 +184,47 @@ it('shares a payment between products without adding kobo', async () => {
   ]);
 });
 
+const returnOnce = "SELECT record_credit_return($1,$2,'Torn bag',true,$3,$4)";
+const key = '00000000-0000-4000-8000-0000000000aa';
+
+it('records a return once when the same try is sent again', async () => {
+  const rice = await product();
+  const sale = await creditSale([[rice, 3]]);
+  await db.query('SELECT record_credit_payment($1,250)', [sale]);
+  const id = await item(sale, rice);
+  const first = await scalar(returnOnce, [id, 1, 50, key]);
+  expect(await scalar(returnOnce, [id, 1, 50, key])).toBe(first);
+  expect(await state(sale)).toEqual({ status: 'paid', total: 200, paid: 200 });
+  expect(
+    await scalar('SELECT stock_quantity FROM products WHERE id=$1', [rice]),
+  ).toBe(8);
+  await fails(returnOnce, [id, 2, 150, key], /already recorded/);
+});
+
+it('stops when a payment changed the money to give back', async () => {
+  const rice = await product();
+  const sale = await creditSale([[rice, 3]]);
+  const id = await item(sale, rice);
+  await db.query('SELECT record_credit_payment($1,250)', [sale]);
+  await fails(returnOnce, [id, 1, 0, key], /debt changed/);
+  expect(await state(sale)).toEqual({
+    status: 'outstanding',
+    total: 300,
+    paid: 250,
+  });
+});
+
+it('sends goods paid for before the upgrade to the Returns page', async () => {
+  const rice = await product();
+  const sale = await creditSale([[rice, 1]]);
+  await db.query('SELECT record_credit_payment($1,100)', [sale]);
+  await db.query(
+    'UPDATE credit_payments SET transaction_id=NULL WHERE credit_sale_id=$1',
+    [sale],
+  );
+  await fails(returnGoods, [await item(sale, rice), 1, true], /Returns page/);
+});
+
 it('refuses cashiers, too many goods, no reason, and written-off sales', async () => {
   const rice = await product();
   const sale = await creditSale([[rice, 2]]);
