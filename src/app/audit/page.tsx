@@ -1,171 +1,299 @@
 'use client';
+
 import { useCallback, useEffect, useState } from 'react';
-import { supabase } from '@/lib/supabase';
+import { ClipboardList, Download } from 'lucide-react';
 import { Button, PageSkeleton } from '@/components/Loading';
-import { ClipboardList } from 'lucide-react';
-type Entry = {
-  id: string;
-  actor_id: string | null;
-  action: string;
-  table_name: string;
-  record_id: string;
-  old_data: Record<string, unknown> | null;
-  new_data: Record<string, unknown> | null;
-  created_at: string;
-};
-const pageSize = 50;
+import { fieldClass } from '@/components/Field';
+import {
+  activities,
+  actorName,
+  auditCsv,
+  entryLines,
+  entryTitle,
+  eventNote,
+  eventTitle,
+  type AuditEvent,
+} from '@/lib/audit';
+import {
+  errorText,
+  formatDateTime,
+  lagosDayStart,
+  lagosToday,
+} from '@/lib/format';
+import { supabase } from '@/lib/supabase';
+
+const pageSize = 25;
+const exportSize = 200;
+
+type Filters = { from: string; to: string; actor: string; kind: string };
+
+async function loadEvents(filters: Filters, limit: number, offset: number) {
+  const { data } = await supabase
+    .rpc('get_audit_events', {
+      p_from: lagosDayStart(filters.from),
+      p_to: lagosDayStart(filters.to, 1),
+      p_actor: filters.actor || null,
+      p_kind: filters.kind || null,
+      p_limit: limit,
+      p_offset: offset,
+    })
+    .throwOnError();
+  return data as { total: number; events: AuditEvent[] };
+}
+
+async function loadAll(filters: Filters) {
+  const events = new Map<string, AuditEvent>();
+  for (let offset = 0; ; offset += exportSize) {
+    const batch = await loadEvents(filters, exportSize, offset);
+    for (const event of batch.events)
+      events.set(event.at + event.actor_id, event);
+    if (offset + exportSize >= batch.total) return [...events.values()];
+  }
+}
+
 export default function AuditPage() {
-  const [rows, setRows] = useState<Entry[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [table, setTable] = useState('');
+  const [filters, setFilters] = useState(() => ({
+    from: lagosToday(-29),
+    to: lagosToday(),
+    actor: '',
+    kind: '',
+  }));
   const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<Awaited<
+    ReturnType<typeof loadEvents>
+  > | null>(null);
+  const [staff, setStaff] = useState<{ id: string; full_name: string }[]>([]);
+  const [busy, setBusy] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
-  const load = useCallback(async () => {
-    setBusy(true);
-    setError('');
-    try {
-      let query = supabase
-        .from('audit_trail')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .order('id');
-      if (table) query = query.eq('table_name', table);
-      const [events, profiles] = await Promise.all([
-        query.range(page * pageSize, (page + 1) * pageSize - 1),
-        supabase.from('user_profiles').select('id,full_name'),
-      ]);
-      if (events.error) throw new Error(events.error.message);
-      setRows(events.data || []);
-      setNames(
-        Object.fromEntries(
-          (profiles.data || []).map((p) => [p.id, p.full_name]),
-        ),
-      );
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Audit log could not load');
-    } finally {
-      setLoading(false);
-      setBusy(false);
-    }
-  }, [page, table]);
+  const [refresh, setRefresh] = useState(0);
+
+  const change = useCallback((values: Partial<Filters>) => {
+    setFilters((current) => ({ ...current, ...values }));
+    setPage(0);
+  }, []);
+
   useEffect(() => {
+    if (!filters.from || !filters.to) return;
     let active = true;
-    void Promise.resolve().then(() => {
-      if (active) return load();
-    });
+    async function load() {
+      setBusy(true);
+      setError('');
+      try {
+        const next = await loadEvents(filters, pageSize, page * pageSize);
+        if (active) setResult(next);
+      } catch (e) {
+        if (active) {
+          setResult(null);
+          setError(errorText(e, 'The audit trail could not load'));
+        }
+      } finally {
+        if (active) setBusy(false);
+      }
+    }
+    load();
     return () => {
       active = false;
     };
-  }, [load]);
-  if (loading) return <PageSkeleton />;
+  }, [filters, page, refresh]);
+
+  useEffect(() => {
+    supabase
+      .from('user_profiles')
+      .select('id,full_name')
+      .order('full_name')
+      .then(({ data }) => setStaff(data ?? []));
+  }, []);
+
+  async function exportCsv() {
+    setExporting(true);
+    setError('');
+    try {
+      const csv = auditCsv(await loadAll(filters));
+      const url = URL.createObjectURL(
+        new Blob([csv], { type: 'text/csv;charset=utf-8' }),
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `audit-${filters.from}-to-${filters.to}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(errorText(e, 'The export did not finish'));
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  if (error === 'Not authorized')
+    return (
+      <div className="p-4 sm:p-6">
+        <h1 className="text-2xl font-bold mb-4">Audit Trail</h1>
+        <p className="bg-white rounded-xl p-6">
+          Only managers and admins can see the audit trail.
+        </p>
+      </div>
+    );
+  if (!result && busy) return <PageSkeleton />;
+
+  const total = result?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold flex gap-2 mb-6">
-        <ClipboardList />
-        Audit Trail
-      </h1>
-      <div className="flex flex-wrap gap-3 mb-6">
-        <label>
-          Record type
+    <div className="p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <h1 className="text-2xl font-bold flex items-center gap-2">
+          <ClipboardList />
+          Audit Trail
+        </h1>
+        <Button
+          busy={exporting}
+          disabled={!total}
+          onClick={exportCsv}
+          className="inline-flex items-center gap-2 min-h-11 border rounded-lg px-4 bg-white disabled:opacity-50"
+        >
+          <Download className="size-4" />
+          Export CSV
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-4 items-end">
+        <label className="text-sm font-medium text-gray-700">
+          From
+          <input
+            type="date"
+            value={filters.from}
+            max={filters.to}
+            onChange={(e) => change({ from: e.target.value })}
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-sm font-medium text-gray-700">
+          To
+          <input
+            type="date"
+            value={filters.to}
+            min={filters.from}
+            onChange={(e) => change({ to: e.target.value })}
+            className={fieldClass}
+          />
+        </label>
+        <label className="text-sm font-medium text-gray-700">
+          Staff
           <select
-            aria-label="Audit record type"
-            value={table}
-            onChange={(e) => {
-              setTable(e.target.value);
-              setPage(0);
-            }}
-            className="block border rounded-lg p-3 bg-white"
+            value={filters.actor}
+            onChange={(e) => change({ actor: e.target.value })}
+            className={fieldClass}
           >
-            <option value="">All records</option>
-            {[
-              'products',
-              'accounts',
-              'transactions',
-              'transaction_items',
-              'expenses',
-              'approval_requests',
-              'credit_sales',
-              'credit_payments',
-              'vendors',
-              'restock_orders',
-              'stock_movements',
-              'sale_returns',
-              'user_profiles',
-              'ledger_entries',
-            ].map((t) => (
-              <option key={t}>{t}</option>
+            <option value="">Everyone</option>
+            {staff.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.full_name}
+              </option>
+            ))}
+            <option value="system">System or online payment</option>
+          </select>
+        </label>
+        <label className="text-sm font-medium text-gray-700">
+          Activity
+          <select
+            value={filters.kind}
+            onChange={(e) => change({ kind: e.target.value })}
+            className={fieldClass}
+          >
+            <option value="">All activity</option>
+            {Object.entries(activities).map(([kind, name]) => (
+              <option key={kind} value={kind}>
+                {name}
+              </option>
             ))}
           </select>
         </label>
         <Button
           busy={busy}
-          onClick={load}
-          className="border rounded-lg px-4 self-end"
+          onClick={() => setRefresh((n) => n + 1)}
+          className="col-span-2 lg:col-span-1 min-h-11 border rounded-lg px-4 bg-white"
         >
           Refresh
         </Button>
       </div>
+
       {error && (
         <p role="alert" className="text-red-700 mb-4">
           {error}
         </p>
       )}
-      {!rows.length && (
-        <p className="p-6 bg-white rounded-xl">No audit events on this page.</p>
+      {result && !total && (
+        <p className="p-6 bg-white rounded-xl">
+          Nothing happened in this period with these filters.
+        </p>
       )}
-      <div className="space-y-3">
-        {rows.map((r) => (
-          <article key={r.id} className="bg-white rounded-xl border p-4">
-            <p className="font-medium">
-              {r.action} · {r.table_name}
-            </p>
-            <p className="text-sm text-slate-500 mt-1">
-              {new Date(r.created_at).toLocaleString()} ·{' '}
-              {r.actor_id
-                ? names[r.actor_id] || r.actor_id
-                : 'System / payment service'}
-            </p>
-            <details className="mt-3">
-              <summary className="cursor-pointer py-2 text-blue-700">
-                View change
-              </summary>
-              <p className="text-xs break-all">Record: {r.record_id}</p>
-              <div className="grid lg:grid-cols-2 gap-3 mt-3">
-                {[
-                  ['Before', r.old_data],
-                  ['After', r.new_data],
-                ].map(([label, data]) => (
-                  <div key={String(label)} className="min-w-0">
-                    <p className="font-medium">{String(label)}</p>
-                    <pre className="bg-slate-50 p-3 rounded-lg overflow-auto text-xs max-h-72">
-                      {JSON.stringify(data, null, 2)}
-                    </pre>
-                  </div>
-                ))}
-              </div>
-            </details>
-          </article>
-        ))}
-      </div>
-      <div className="flex gap-3 items-center mt-6">
-        <Button
-          disabled={busy || page === 0}
-          onClick={() => setPage(page - 1)}
-          className="border rounded-lg px-4"
-        >
-          Previous
-        </Button>
-        <span>Page {page + 1}</span>
-        <Button
-          disabled={busy || rows.length < pageSize}
-          onClick={() => setPage(page + 1)}
-          className="border rounded-lg px-4"
-        >
-          Next
-        </Button>
-      </div>
+
+      <ul className="space-y-3">
+        {result?.events.map((event) => {
+          const note = eventNote(event);
+          return (
+            <li
+              key={event.at + event.actor_id}
+              className="bg-white rounded-xl border p-4"
+            >
+              <p className="font-medium break-words">{eventTitle(event)}</p>
+              <p className="text-sm text-slate-500 mt-1">
+                {formatDateTime(event.at)} · {actorName(event)} ·{' '}
+                {activities[event.kind] ?? event.kind}
+              </p>
+              {note && (
+                <p className="text-sm text-slate-700 mt-1 break-words">
+                  Note: {note}
+                </p>
+              )}
+              <details className="mt-2">
+                <summary className="cursor-pointer py-2 text-sm text-blue-700">
+                  Show what changed
+                </summary>
+                <ul className="grid gap-3 mt-2 lg:grid-cols-2">
+                  {event.entries.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="min-w-0 rounded-lg bg-slate-50 p-3 text-sm break-words"
+                    >
+                      <p className="font-medium">{entryTitle(entry)}</p>
+                      {entryLines(entry).map((line) => (
+                        <p key={line} className="text-slate-600">
+                          {line}
+                        </p>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            </li>
+          );
+        })}
+      </ul>
+
+      {total > 0 && (
+        <div className="flex flex-wrap gap-3 items-center justify-between mt-6">
+          <Button
+            disabled={busy || page === 0}
+            onClick={() => setPage(page - 1)}
+            className="border min-h-11 px-4 rounded-lg disabled:opacity-50"
+          >
+            Previous
+          </Button>
+          <span className="text-sm">
+            Page {page + 1} of {pages} · {total.toLocaleString()}{' '}
+            {total === 1 ? 'event' : 'events'}
+          </span>
+          <Button
+            disabled={busy || page + 1 >= pages}
+            onClick={() => setPage(page + 1)}
+            className="border min-h-11 px-4 rounded-lg disabled:opacity-50"
+          >
+            Next
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
