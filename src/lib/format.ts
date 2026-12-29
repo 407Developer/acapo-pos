@@ -27,8 +27,14 @@ export function formatDateTime(timestamp: string) {
   return dateTime.format(new Date(timestamp));
 }
 
-export function lagosToday() {
-  return lagosDate.format(new Date());
+export function lagosToday(addDays = 0) {
+  return lagosDate.format(Date.now() + addDays * 86_400_000);
+}
+
+export function lagosDayStart(date: string, addDays = 0) {
+  const start = new Date(`${date}T00:00:00+01:00`);
+  start.setUTCDate(start.getUTCDate() + addDays);
+  return start.toISOString();
 }
 
 export function errorText(error: unknown, fallback: string) {
