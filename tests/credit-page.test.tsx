@@ -14,19 +14,40 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   apiFetch: vi.fn(),
+  download: vi.fn(),
+  query: '',
 }));
 vi.mock('@/lib/supabase', () => ({
   supabase: { from: mocks.from, rpc: mocks.rpc },
 }));
 vi.mock('@/lib/api-client', () => ({ apiFetch: mocks.apiFetch }));
+vi.mock('next/navigation', () => ({
+  useSearchParams: () => new URLSearchParams(mocks.query),
+}));
+vi.mock('@/lib/receipt', () => ({ downloadReceipt: mocks.download }));
 import CreditPage from '@/app/credit/page';
 
 const sale = {
   id: 'late',
   customer_name: 'Ada',
   customer_email: null,
-  product_name: 'Rice',
-  quantity: 2,
+  customers: {
+    id: 'c1',
+    name: 'Ada',
+    phone: '08031234567',
+    email: null,
+    credit_limit: 500,
+    notes: null,
+  },
+  credit_sale_items: [
+    {
+      id: 'i1',
+      product_name: 'Rice',
+      quantity: 2,
+      unit_price: 100,
+      credit_returns: [],
+    },
+  ],
   total_amount: 200,
   amount_paid: 50,
   status: 'outstanding',
@@ -50,6 +71,7 @@ afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
   role = 'manager';
+  mocks.query = '';
   filters = [];
   tables = {
     credit_sales: [sale, closed],
@@ -80,9 +102,13 @@ beforeEach(() => {
       { id: 'u1', full_name: 'Chidi' },
       { id: 'u2', full_name: 'Efe' },
     ],
-    products: [],
+    products: [
+      { id: 'rice', name: 'Rice', sell_price: 100, stock_quantity: 5 },
+      { id: 'beans', name: 'Beans', sell_price: 50, stock_quantity: 5 },
+    ],
+    list_customers: [{ ...sale.customers, owed: 150, overdue: 150 }],
   };
-  mocks.from.mockImplementation((table: string) => {
+  function read(table: string) {
     let rows = tables[table] as { id: string }[];
     let single = false;
     const query: unknown = new Proxy(
@@ -106,11 +132,16 @@ beforeEach(() => {
       },
     );
     return query;
-  });
-  mocks.rpc.mockImplementation(async (name: string) => ({
-    data: name === 'app_role' ? role : {},
-    error: null,
-  }));
+  }
+  mocks.from.mockImplementation(read);
+  mocks.rpc.mockImplementation((name: string) =>
+    name === 'list_customers'
+      ? read(name)
+      : Promise.resolve({
+          data: name === 'app_role' ? role : {},
+          error: null,
+        }),
+  );
 });
 
 it('marks a late debt as overdue and shows why a sale was written off', async () => {
@@ -190,26 +221,150 @@ it('hides write-off from cashiers but still lets them correct a sale', async () 
   expect(await screen.findByLabelText(/Due date \(a manager/)).toBeDisabled();
 });
 
-it('asks for the missing email before it creates a payment link', async () => {
+it('asks for the missing email and keeps the other customer details', async () => {
   render(<CreditPage />);
   const late = (await screen.findByText('Ada')).closest('li')!;
   fireEvent.click(within(late).getByRole('button', { name: 'Payment link' }));
   const dialog = await screen.findByRole('dialog');
-  fireEvent.change(within(dialog).getByLabelText('Customer email'), {
+  fireEvent.change(within(dialog).getByLabelText(/^Email/), {
     target: { value: 'ada@example.com' },
   });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Save changes' }));
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Save customer' }),
+  );
   await waitFor(() =>
-    expect(mocks.rpc).toHaveBeenCalledWith(
-      'update_credit_sale',
-      expect.objectContaining({
-        p_credit_sale_id: 'late',
-        p_customer_email: 'ada@example.com',
-        p_due_date: '2020-01-01',
-      }),
-    ),
+    expect(mocks.rpc).toHaveBeenCalledWith('save_customer', {
+      p_id: 'c1',
+      p_name: 'Ada',
+      p_phone: '08031234567',
+      p_email: 'ada@example.com',
+      p_credit_limit: 500,
+      p_notes: null,
+    }),
   );
   expect(mocks.apiFetch).not.toHaveBeenCalled();
+});
+
+it('gives several products to a customer found by search, once per try', async () => {
+  render(<CreditPage />);
+  fireEvent.change(await screen.findByLabelText('Customer'), {
+    target: { value: 'ad' },
+  });
+  const matches = await screen.findByRole('list', {
+    name: 'Matching customers',
+  });
+  fireEvent.click(within(matches).getByRole('button', { name: /Ada/ }));
+  expect(screen.getByText(/owes ₦150.00 · limit ₦500.00/)).toBeInTheDocument();
+  await screen.findAllByRole('option', { name: /Rice/ });
+  fireEvent.change(screen.getByLabelText('Product'), {
+    target: { value: 'rice' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add another product' }));
+  fireEvent.change(screen.getAllByLabelText('Product')[1], {
+    target: { value: 'beans' },
+  });
+  fireEvent.change(screen.getAllByLabelText('Quantity')[1], {
+    target: { value: '3' },
+  });
+  expect(screen.getByText('Total: ₦250.00')).toBeInTheDocument();
+
+  const sales = () =>
+    mocks.rpc.mock.calls.filter(([name]) => name === 'record_credit_sale');
+  const normal = mocks.rpc.getMockImplementation()!;
+  mocks.rpc.mockImplementation((name: string) =>
+    name === 'record_credit_sale'
+      ? Promise.resolve({ data: null, error: { message: 'No connection' } })
+      : normal(name),
+  );
+  const record = screen.getByRole('button', { name: 'Record credit sale' });
+  fireEvent.click(record);
+  expect(await screen.findByText('No connection')).toBeInTheDocument();
+  mocks.rpc.mockImplementation(normal);
+  fireEvent.click(record);
+  expect(await screen.findByText(/Credit sale recorded/)).toBeInTheDocument();
+  expect(sales()).toHaveLength(2);
+  expect(sales()[0][1]).toEqual({
+    p_items: [
+      { product_id: 'rice', quantity: 1 },
+      { product_id: 'beans', quantity: 3 },
+    ],
+    p_customer_id: 'c1',
+    p_due_date: null,
+    p_notes: null,
+    p_key: expect.any(String),
+  });
+  expect(sales()[1][1]).toEqual(sales()[0][1]);
+});
+
+it('tells the manager how much to give back for returned goods', async () => {
+  tables.credit_sales = [{ ...sale, amount_paid: 150 }];
+  render(<CreditPage />);
+  const late = (await screen.findByText('Ada')).closest('li')!;
+  fireEvent.click(
+    await within(late).findByRole('button', { name: 'Return goods' }),
+  );
+  const dialog = await screen.findByRole('dialog');
+  expect(
+    within(dialog).getByText(
+      '₦50.00 comes off what the customer owes. Give back ₦50.00.',
+    ),
+  ).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText('Reason'), {
+    target: { value: 'Torn bag' },
+  });
+  fireEvent.click(within(dialog).getByLabelText(/back in stock/));
+  fireEvent.click(
+    within(dialog).getByRole('button', { name: 'Record return' }),
+  );
+  await waitFor(() =>
+    expect(mocks.rpc).toHaveBeenCalledWith('record_credit_return', {
+      p_item_id: 'i1',
+      p_quantity: 1,
+      p_reason: 'Torn bag',
+      p_restock: false,
+    }),
+  );
+});
+
+it('makes an invoice that shows returned goods and the balance', async () => {
+  tables.credit_sales = [
+    {
+      ...sale,
+      total_amount: 100,
+      credit_sale_items: [
+        {
+          ...sale.credit_sale_items[0],
+          credit_returns: [
+            { id: 'r1', quantity: 1, amount: 100, refund_amount: 0 },
+          ],
+        },
+      ],
+    },
+  ];
+  render(<CreditPage />);
+  expect(await screen.findByText(/1 returned/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Invoice' }));
+  expect(mocks.download).toHaveBeenCalledWith(
+    expect.objectContaining({
+      title: 'INVOICE',
+      customer_name: 'Ada',
+      summary: [
+        ['Total', 200],
+        ['Goods returned', -100],
+        ['Paid', 50],
+        ['BALANCE DUE', 50],
+      ],
+    }),
+  );
+});
+
+it('shows one customer when opened from the customers page', async () => {
+  mocks.query = 'customer=c1';
+  render(<CreditPage />);
+  expect(
+    await screen.findByRole('link', { name: 'Show all customers' }),
+  ).toHaveAttribute('href', '/credit');
+  expect(filters).toContainEqual(['eq', 'customer_id', 'c1']);
 });
 
 it('shows who took each payment and keeps errors inside the dialog', async () => {

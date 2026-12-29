@@ -55,12 +55,17 @@ export default function HistoryPage() {
       const { data: creditRows } = creditSaleIds.length
         ? await supabase
             .from('credit_sales')
-            .select('id,product_name,quantity')
+            .select('id,credit_sale_items(product_name,quantity)')
             .throwOnError()
             .in('id', creditSaleIds)
         : { data: [] };
       const creditGoods = new Map(
-        creditRows?.map((c) => [c.id, `${c.quantity}x ${c.product_name}`]),
+        creditRows?.map((c) => [
+          c.id,
+          c.credit_sale_items
+            .map((i) => `${i.quantity}x ${i.product_name}`)
+            .join(', '),
+        ]),
       );
 
       const itemsByTx: Record<string, TransactionItem[]> = {};

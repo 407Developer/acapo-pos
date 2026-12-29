@@ -1,15 +1,20 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   Clock,
   CheckCircle,
+  FileText,
   HandCoins,
   Link2,
   Pencil,
+  Undo2,
   XCircle,
 } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
+import { CustomerDialog } from '@/components/CustomerDialog';
 import { Button, PageSkeleton } from '@/components/Loading';
 import { apiFetch } from '@/lib/api-client';
 import {
@@ -19,46 +24,64 @@ import {
   formatNaira,
   lagosToday,
 } from '@/lib/format';
+import { searchFilter } from '@/lib/search';
 import { supabase } from '@/lib/supabase';
 import { useRole } from '@/lib/use-role';
 import {
   balance,
   filters,
+  keptQuantity,
   saleState,
-  searchFilter,
   type CreditSale,
   type Filter,
 } from './credit-sale';
 import { EditSaleDialog } from './EditSaleDialog';
 import { fieldClass } from '@/components/Field';
 import { PaymentDialog } from './PaymentDialog';
+import { downloadInvoice, invoiceTitle } from './invoice';
 import { RecordCreditForm } from './RecordCreditForm';
+import { ReturnDialog } from './ReturnDialog';
 import { WriteOffDialog } from './WriteOffDialog';
 
 const pageSize = 25;
+const saleColumns = '*, customers(*), credit_sale_items(*, credit_returns(*))';
 
 const badges = {
   outstanding: 'bg-yellow-100 text-yellow-800',
   overdue: 'bg-red-100 text-red-800',
   paid: 'bg-green-100 text-green-800',
   written_off: 'bg-gray-200 text-gray-700',
+  returned: 'bg-blue-100 text-blue-800',
 };
 
 const actionClass =
   'inline-flex items-center justify-center gap-1 min-h-11 px-3 text-sm font-medium rounded-lg disabled:opacity-50';
 
 type OpenDialog = {
-  kind: 'payment' | 'edit' | 'write-off';
+  kind: 'payment' | 'edit' | 'email' | 'return' | 'write-off';
   sale: CreditSale;
-  reason?: string;
 };
 
-async function loadSales(filter: Filter, search: string, page: number) {
-  let query = supabase.from('credit_sales').select('*', { count: 'exact' });
+async function loadSales(
+  filter: Filter,
+  search: string,
+  page: number,
+  customerId: string | null,
+) {
+  let query = supabase
+    .from('credit_sales')
+    .select(saleColumns, { count: 'exact' });
+  if (customerId) query = query.eq('customer_id', customerId);
   if (filter === 'overdue')
     query = query.eq('status', 'outstanding').lt('due_date', lagosToday());
   else if (filter !== 'all') query = query.eq('status', filter);
-  if (search) query = query.or(searchFilter(search));
+  if (search)
+    query = query.or(
+      searchFilter(
+        ['customer_name', 'customer_email', 'product_name', 'notes'],
+        search,
+      ),
+    );
   const { data, count, error } = await query
     .order(filter === 'overdue' ? 'due_date' : 'created_at', {
       ascending: filter === 'overdue',
@@ -71,6 +94,15 @@ async function loadSales(filter: Filter, search: string, page: number) {
 }
 
 export default function CreditPage() {
+  return (
+    <Suspense fallback={<PageSkeleton />}>
+      <CreditSales />
+    </Suspense>
+  );
+}
+
+function CreditSales() {
+  const customerId = useSearchParams().get('customer');
   const { isManager } = useRole();
   const [filter, setFilter] = useState<Filter>('all');
   const [searchInput, setSearchInput] = useState('');
@@ -102,7 +134,7 @@ export default function CreditPage() {
     let active = true;
     async function load() {
       try {
-        const result = await loadSales(filter, search, page);
+        const result = await loadSales(filter, search, page, customerId);
         if (!active) return;
         if (!result || (!result.sales.length && page > 0)) {
           setPage(0);
@@ -119,7 +151,7 @@ export default function CreditPage() {
     return () => {
       active = false;
     };
-  }, [filter, search, page, version]);
+  }, [filter, search, page, version, customerId]);
 
   useEffect(() => {
     let active = true;
@@ -137,17 +169,13 @@ export default function CreditPage() {
 
   const closeDialog = useCallback(() => setDialog(null), []);
 
-  async function openDialog(
-    kind: OpenDialog['kind'],
-    { id }: CreditSale,
-    reason?: string,
-  ) {
+  async function openDialog(kind: OpenDialog['kind'], { id }: CreditSale) {
     if (opening) return;
     setOpening(`${kind} ${id}`);
     setMessage(null);
     const { data, error } = await supabase
       .from('credit_sales')
-      .select('*')
+      .select(saleColumns)
       .eq('id', id)
       .single();
     setOpening('');
@@ -156,7 +184,10 @@ export default function CreditPage() {
         type: 'error',
         text: errorText(error, 'Could not open this credit sale'),
       });
-    else setDialog({ kind, sale: data, reason });
+    else if (kind === 'return' && !data.credit_sale_items.some(keptQuantity)) {
+      setMessage({ type: 'error', text: 'These goods were already returned' });
+      setVersion((current) => current + 1);
+    } else setDialog({ kind, sale: data });
   }
 
   function saved(text: string) {
@@ -167,11 +198,7 @@ export default function CreditPage() {
 
   async function createPaymentLink(sale: CreditSale) {
     if (!sale.customer_email) {
-      return openDialog(
-        'edit',
-        sale,
-        'Add the customer’s email, then create the payment link again.',
-      );
+      return openDialog('email', sale);
     }
     setLinkBusyId(sale.id);
     setMessage(null);
@@ -202,6 +229,17 @@ export default function CreditPage() {
       });
     } finally {
       setLinkBusyId(null);
+    }
+  }
+
+  async function invoice(sale: CreditSale) {
+    try {
+      await downloadInvoice(sale);
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text: errorText(error, 'Could not create the PDF'),
+      });
     }
   }
 
@@ -275,6 +313,17 @@ export default function CreditPage() {
 
       <div className="bg-white rounded-xl shadow-md">
         <div className="p-4 space-y-3 border-b border-gray-200">
+          {customerId && (
+            <p className="flex flex-wrap items-center gap-x-3 text-sm">
+              Showing only {list?.sales[0]?.customer_name ?? 'one customer'}
+              <Link
+                href="/credit"
+                className="inline-flex items-center min-h-11 font-medium text-blue-700"
+              >
+                Show all customers
+              </Link>
+            </p>
+          )}
           <label className="block text-sm font-medium text-gray-700 max-w-md">
             Search
             <input
@@ -347,16 +396,24 @@ export default function CreditPage() {
                       </span>
                     </p>
                     <p className="text-sm text-gray-600">
-                      {sale.product_name} × {sale.quantity} ·{' '}
                       {formatDateTime(sale.created_at)}
                     </p>
+                    <ul className="text-sm text-gray-600">
+                      {sale.credit_sale_items.map((item) => (
+                        <li key={item.id} className="break-words">
+                          {item.quantity} × {item.product_name}
+                          {keptQuantity(item) < item.quantity &&
+                            ` (${item.quantity - keptQuantity(item)} returned)`}
+                        </li>
+                      ))}
+                    </ul>
                     <p className="text-sm">
                       <span className="font-semibold">
                         {formatNaira(sale.total_amount)}
                       </span>{' '}
                       <span className="text-gray-600">
                         · paid {formatNaira(sale.amount_paid)}
-                        {sale.status !== 'paid' &&
+                        {balance(sale) > 0 &&
                           ` · ${sale.status === 'written_off' ? 'written off' : 'owed'} ${formatNaira(balance(sale))}`}
                       </span>
                     </p>
@@ -395,7 +452,10 @@ export default function CreditPage() {
                           <CheckCircle className="w-4 h-4" /> Record payment
                         </Button>
                         <Button
-                          busy={linkBusyId === sale.id}
+                          busy={
+                            linkBusyId === sale.id ||
+                            opening === `email ${sale.id}`
+                          }
                           onClick={() => createPaymentLink(sale)}
                           className={twMerge(
                             actionClass,
@@ -427,6 +487,30 @@ export default function CreditPage() {
                     >
                       <Pencil className="w-4 h-4" /> Edit
                     </Button>
+                    <Button
+                      onClick={() => invoice(sale)}
+                      className={twMerge(
+                        actionClass,
+                        'text-gray-700 bg-gray-100 hover:bg-gray-200',
+                      )}
+                    >
+                      <FileText className="w-4 h-4" />
+                      {invoiceTitle(sale) === 'INVOICE' ? 'Invoice' : 'Receipt'}
+                    </Button>
+                    {isManager &&
+                      sale.status !== 'written_off' &&
+                      sale.status !== 'returned' && (
+                        <Button
+                          busy={opening === `return ${sale.id}`}
+                          onClick={() => openDialog('return', sale)}
+                          className={twMerge(
+                            actionClass,
+                            'text-gray-700 bg-gray-100 hover:bg-gray-200',
+                          )}
+                        >
+                          <Undo2 className="w-4 h-4" /> Return goods
+                        </Button>
+                      )}
                     {isManager && sale.status === 'outstanding' && (
                       <Button
                         busy={opening === `write-off ${sale.id}`}
@@ -486,10 +570,24 @@ export default function CreditPage() {
       {dialog?.kind === 'edit' && (
         <EditSaleDialog
           sale={dialog.sale}
-          reason={dialog.reason}
           canChangeDueDate={isManager}
           onClose={closeDialog}
           onSaved={() => saved('Credit sale updated')}
+        />
+      )}
+      {dialog?.kind === 'email' && (
+        <CustomerDialog
+          customer={dialog.sale.customers}
+          reason="Add the customer’s email, then create the payment link again."
+          onClose={closeDialog}
+          onSaved={() => saved('Customer saved')}
+        />
+      )}
+      {dialog?.kind === 'return' && (
+        <ReturnDialog
+          sale={dialog.sale}
+          onClose={closeDialog}
+          onSaved={() => saved('Return recorded')}
         />
       )}
       {dialog?.kind === 'write-off' && (

@@ -11,18 +11,14 @@ import { Field } from '@/components/Field';
 export function EditSaleDialog({
   sale,
   canChangeDueDate,
-  reason,
   onClose,
   onSaved,
 }: {
   sale: CreditSale;
   canChangeDueDate: boolean;
-  reason?: string;
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(sale.customer_name);
-  const [email, setEmail] = useState(sale.customer_email ?? '');
   const [dueDate, setDueDate] = useState(sale.due_date ?? '');
   const [notes, setNotes] = useState(sale.notes ?? '');
   const [busy, setBusy] = useState(false);
@@ -34,8 +30,6 @@ export function EditSaleDialog({
     setError('');
     const { error } = await supabase.rpc('update_credit_sale', {
       p_credit_sale_id: sale.id,
-      p_customer_name: name,
-      p_customer_email: email || null,
       p_due_date: dueDate || null,
       p_notes: notes || null,
     });
@@ -51,19 +45,7 @@ export function EditSaleDialog({
       error={error}
       onClose={onClose}
     >
-      {reason && <p className="text-sm text-gray-600">{reason}</p>}
       <form onSubmit={submit} noValidate className="space-y-4">
-        <Field
-          label="Customer name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        <Field
-          label="Customer email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
         <Field
           label={
             canChangeDueDate || sale.status !== 'outstanding'

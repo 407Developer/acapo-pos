@@ -63,6 +63,13 @@ export function PaymentDialog({
     };
   }, [sale.id]);
 
+  const returns = sale.credit_sale_items.flatMap((item) =>
+    item.credit_returns.map((r) => ({
+      ...r,
+      product_name: item.product_name,
+    })),
+  );
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const value = Number(amount);
@@ -136,6 +143,31 @@ export function PaymentDialog({
           <p className="text-sm text-gray-500">No payments yet.</p>
         )}
       </div>
+      {returns.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="font-medium">Goods returned</h3>
+          <ul className="divide-y divide-gray-100">
+            {returns.map((r) => (
+              <li key={r.id} className="py-2 text-sm">
+                <p className="flex justify-between gap-3">
+                  <span className="font-medium">
+                    {r.quantity} × {r.product_name}
+                  </span>
+                  <span className="text-gray-500">
+                    {formatDateTime(r.created_at)}
+                  </span>
+                </p>
+                <p className="text-gray-600">
+                  Worth {formatNaira(r.amount)}
+                  {r.refund_amount > 0 &&
+                    `, ${formatNaira(r.refund_amount)} given back`}
+                </p>
+                <p className="text-gray-600 break-words">{r.reason}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <Button
         type="button"
         disabled={busy}
