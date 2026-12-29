@@ -133,6 +133,57 @@ it('credits the products the customer kept in the top products', async () => {
   ).toBe(0);
 });
 
+it('keeps an old report the same when goods come back later', async () => {
+  const rice = await product();
+  const oil = await product();
+  await db.query("UPDATE products SET name='Oil' WHERE id=$1", [oil]);
+  const sale = await creditSale([
+    [rice, 1],
+    [oil, 1],
+  ]);
+  await db.query('SELECT record_credit_payment($1,100)', [sale]);
+  await db.query(
+    "UPDATE credit_payments SET created_at=now()-interval '2 days' WHERE credit_sale_id=$1",
+    [sale],
+  );
+  const top = async (from: string, to: string) =>
+    Object.fromEntries(
+      (
+        await scalar<{
+          top_products: { product_name: string; revenue: number }[];
+        }>(
+          `SELECT get_report_summary(now()-interval '${from}',now()-interval '${to}')`,
+        )
+      ).top_products.map((row) => [row.product_name, row.revenue]),
+    );
+  expect(await top('3 days', '1 day')).toEqual({ Rice: 50, Oil: 50 });
+  await db.query(returnGoods, [await item(sale, rice), 1, true]);
+  expect(await top('3 days', '1 day')).toEqual({ Rice: 50, Oil: 50 });
+  const now = await top('3 days', '-1 day');
+  expect(now).toMatchObject({ Oil: 100 });
+  expect(now).not.toHaveProperty('Rice');
+});
+
+it('shares a payment between products without adding kobo', async () => {
+  const names = ['Rice', 'Oil', 'Salt'];
+  const goods = [];
+  for (const name of names) {
+    const id = await product();
+    await db.query('UPDATE products SET name=$1 WHERE id=$2', [name, id]);
+    goods.push(id);
+  }
+  const sale = await creditSale(goods.map((id) => [id, 1]));
+  await db.query('SELECT record_credit_payment($1,0.05)', [sale]);
+  await db.query('SELECT record_credit_payment($1,0.05)', [sale]);
+  await db.query('SELECT record_credit_payment($1,0.05)', [sale]);
+  const report = await scalar<{
+    top_products: { product_name: string; revenue: number }[];
+  }>("SELECT get_report_summary(now(),now()+interval '1 day')");
+  expect(report.top_products.map((row) => row.revenue)).toEqual([
+    0.05, 0.05, 0.05,
+  ]);
+});
+
 it('refuses cashiers, too many goods, no reason, and written-off sales', async () => {
   const rice = await product();
   const sale = await creditSale([[rice, 2]]);

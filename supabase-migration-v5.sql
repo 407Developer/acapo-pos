@@ -285,21 +285,19 @@ BEGIN
         UNION ALL SELECT to_char(created_at AT TIME ZONE 'Africa/Lagos','YYYY-MM'),-refund_amount FROM credit_returns WHERE created_at>=p_from AND created_at<p_to
       ) all_money GROUP BY period) m),
     'top_products',(SELECT coalesce(jsonb_agg(row_to_json(s)),'[]') FROM (
-      WITH kept AS (
-        SELECT i.credit_sale_id,i.product_name,i.quantity*i.unit_price sold,
-          i.quantity*i.unit_price-coalesce((SELECT sum(amount) FROM credit_returns WHERE credit_sale_item_id=i.id),0) kept FROM credit_sale_items i
-      ), credit_kept AS (
-        SELECT credit_sale_id,product_name,coalesce(kept/nullif(sum(kept) OVER sale,0),sold/nullif(sum(sold) OVER sale,0),0) share
-        FROM kept WINDOW sale AS (PARTITION BY credit_sale_id)
+      WITH credit_at AS (
+        SELECT i.credit_sale_id,i.product_name,edge.sign,
+          i.quantity*i.unit_price-coalesce((SELECT sum(amount) FROM credit_returns WHERE credit_sale_item_id=i.id AND created_at<edge.at),0) held,
+          coalesce((SELECT sum(amount) FROM credit_payments WHERE credit_sale_id=i.credit_sale_id AND transaction_id IS NOT NULL AND created_at<edge.at),0)
+            -coalesce((SELECT sum(r.refund_amount) FROM credit_returns r JOIN credit_sale_items x ON x.id=r.credit_sale_item_id
+              WHERE x.credit_sale_id=i.credit_sale_id AND r.created_at<edge.at),0) paid
+        FROM credit_sale_items i CROSS JOIN (VALUES(p_from,-1),(p_to,1)) edge(at,sign)
       )
-      SELECT product_name,sum(sales.revenue) revenue FROM (
+      SELECT product_name,round(sum(sales.revenue),2) revenue FROM (
         SELECT i.product_name,i.quantity*i.unit_price revenue FROM transaction_items i JOIN transactions t ON t.id=i.transaction_id WHERE t.created_at>=p_from AND t.created_at<p_to
-        UNION ALL SELECT k.product_name,round(p.amount*k.share,2) FROM credit_payments p JOIN credit_kept k ON k.credit_sale_id=p.credit_sale_id
-          WHERE p.created_at>=p_from AND p.created_at<p_to AND p.transaction_id IS NOT NULL
-        UNION ALL SELECT k.product_name,-round(c.refund_amount*k.share,2) FROM credit_returns c JOIN credit_sale_items i ON i.id=c.credit_sale_item_id
-          JOIN credit_kept k ON k.credit_sale_id=i.credit_sale_id WHERE c.created_at>=p_from AND c.created_at<p_to
+        UNION ALL SELECT product_name,sign*paid*held/nullif(sum(held) OVER(PARTITION BY credit_sale_id,sign),0) FROM credit_at
         UNION ALL SELECT i.product_name,-r.refund_amount FROM sale_returns r JOIN transaction_items i ON i.id=r.transaction_item_id WHERE r.created_at>=p_from AND r.created_at<p_to
-      ) sales GROUP BY product_name ORDER BY sum(sales.revenue) DESC LIMIT 5) s));
+      ) sales WHERE sales.revenue<>0 GROUP BY product_name ORDER BY sum(sales.revenue) DESC LIMIT 5) s));
   RETURN result;
 END $$;
 
