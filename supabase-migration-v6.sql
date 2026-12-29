@@ -89,7 +89,8 @@ BEGIN
           'new',CASE WHEN a.table_name='sale_returns' THEN a.new_data||jsonb_build_object('product_name',
             (SELECT i.product_name FROM transaction_items i WHERE i.id=(a.new_data->>'transaction_item_id')::UUID))
             WHEN a.table_name='credit_returns' THEN a.new_data||jsonb_build_object('product_name',
-            (SELECT i.product_name FROM credit_sale_items i WHERE i.id=(a.new_data->>'credit_sale_item_id')::UUID))
+            (SELECT i.product_name FROM credit_sale_items i WHERE i.id=(a.new_data->>'credit_sale_item_id')::UUID
+              OR i.credit_sale_id=(a.new_data->>'credit_sale_id')::UUID))
             ELSE a.new_data END) ORDER BY a.ctid)
         FROM audit_trail a WHERE a.created_at=p.created_at AND a.actor_id IS NOT DISTINCT FROM p.actor_id))
       ORDER BY p.created_at DESC,p.actor_id)
