@@ -4,6 +4,7 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: {
     environment: 'node',
+    setupFiles: './tests/helpers/dialog.ts',
     testTimeout: 20000,
     hookTimeout: 60000,
     maxWorkers: 2,

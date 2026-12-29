@@ -17,6 +17,7 @@ type Transaction = {
   created_at: string;
   items: TransactionItem[];
   total: number;
+  creditFor: string | null;
 };
 
 export default function HistoryPage() {
@@ -48,6 +49,20 @@ export default function HistoryPage() {
         .throwOnError()
         .in('transaction_id', txIds);
 
+      const creditSaleIds = [
+        ...new Set(txRows.map((t) => t.credit_sale_id).filter(Boolean)),
+      ];
+      const { data: creditRows } = creditSaleIds.length
+        ? await supabase
+            .from('credit_sales')
+            .select('id,product_name,quantity')
+            .throwOnError()
+            .in('id', creditSaleIds)
+        : { data: [] };
+      const creditGoods = new Map(
+        creditRows?.map((c) => [c.id, `${c.quantity}x ${c.product_name}`]),
+      );
+
       const itemsByTx: Record<string, TransactionItem[]> = {};
       if (itemRows) {
         for (const item of itemRows) {
@@ -73,6 +88,10 @@ export default function HistoryPage() {
           created_at: tx.created_at,
           items,
           total,
+          creditFor:
+            tx.source === 'credit_payment'
+              ? (creditGoods.get(tx.credit_sale_id) ?? 'a credit sale')
+              : null,
         };
       });
 
@@ -125,7 +144,8 @@ export default function HistoryPage() {
           t.customer_name.toLowerCase().includes(search.toLowerCase()) ||
           t.items.some((i) =>
             i.product_name.toLowerCase().includes(search.toLowerCase()),
-          ),
+          ) ||
+          t.creditFor?.toLowerCase().includes(search.toLowerCase()),
       )
     : transactions;
 
@@ -168,6 +188,13 @@ export default function HistoryPage() {
       ) : (
         <div className="space-y-6">
           {Object.entries(grouped).map(([date, txs]) => {
+            const payments = txs.filter((t) => t.creditFor).length;
+            const sales = txs.length - payments;
+            const counts = [
+              sales && `${sales} sale${sales > 1 ? 's' : ''}`,
+              payments &&
+                `${payments} credit payment${payments > 1 ? 's' : ''}`,
+            ].filter(Boolean);
             const dayTotal = txs.reduce((sum, t) => sum + t.total, 0);
             return (
               <div key={date}>
@@ -176,8 +203,7 @@ export default function HistoryPage() {
                     {date}
                   </h3>
                   <span className="text-sm font-semibold text-gray-700">
-                    {txs.length} sale{txs.length !== 1 ? 's' : ''} · ₦
-                    {dayTotal.toLocaleString()}
+                    {counts.join(' · ')} · ₦{dayTotal.toLocaleString()}
                   </span>
                 </div>
                 <div className="space-y-3">
@@ -201,6 +227,11 @@ export default function HistoryPage() {
                         </span>
                       </div>
                       <div className="flex flex-wrap gap-2">
+                        {tx.creditFor && (
+                          <span className="bg-blue-50 text-blue-700 text-sm px-3 py-1 rounded-full">
+                            Credit payment for {tx.creditFor}
+                          </span>
+                        )}
                         {tx.items.map((item, idx) => (
                           <span
                             key={idx}

@@ -116,6 +116,19 @@ export async function verifyTransaction(
   );
 }
 
+export function paysCredit(
+  payment: VerifiedTransaction,
+  reference: string,
+  creditSaleId: string,
+): boolean {
+  return (
+    payment.status === 'success' &&
+    payment.currency === 'NGN' &&
+    payment.reference === reference &&
+    payment.metadata?.credit_sale_id === creditSaleId
+  );
+}
+
 export type Bank = { name: string; code: string };
 
 export async function listBanks(): Promise<Bank[]> {

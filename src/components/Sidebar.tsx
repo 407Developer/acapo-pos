@@ -48,6 +48,7 @@ const publicPaths = [
   '/signup',
   '/forgot-password',
   '/reset-password',
+  '/payment-complete',
 ];
 
 export default function Sidebar({ children }: { children: React.ReactNode }) {

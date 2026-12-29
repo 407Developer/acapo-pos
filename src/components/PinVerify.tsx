@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Dialog } from './Dialog';
 import { Button } from './Loading';
 export default function PinVerify({
   onConfirm,
@@ -13,6 +14,8 @@ export default function PinVerify({
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !/^\d{4}$/.test(pin)) return;
@@ -28,26 +31,12 @@ export default function PinVerify({
     }
   }
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={title}
-      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
-    >
-      <form
-        onSubmit={submit}
-        className="bg-white rounded-xl p-6 w-full max-w-sm space-y-4"
-      >
-        <h2 className="text-lg font-semibold">{title}</h2>
-        {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
-        )}
+    <Dialog title={title} busy={busy} error={error} onClose={onCancel}>
+      <form onSubmit={submit} className="space-y-4">
         <label className="block">
           Your four-digit PIN
           <input
-            autoFocus
+            ref={input}
             aria-label="Approval PIN"
             type="password"
             inputMode="numeric"
@@ -76,6 +65,6 @@ export default function PinVerify({
           </Button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }

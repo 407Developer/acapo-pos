@@ -1,6 +1,6 @@
 # Data migration v2
 
-Back up the Supabase database and test this migration against a staging copy first. The SQL is transactional and rerunnable. Do not rerun older migrations afterward: they replace the corrected functions and policies. Reapply v2 if an earlier migration was accidentally rerun.
+Back up the Supabase database and test this migration against a staging copy first. The SQL is transactional and rerunnable. Do not rerun older migrations afterward: they replace the corrected functions and policies. Reapply v2, then v3 and every later file in order, if an earlier migration was accidentally rerun. v2 replaces functions that the later files correct.
 
 ## Preflight
 
