@@ -106,7 +106,7 @@ DO $$ DECLARE payment RECORD; BEGIN
   FOR payment IN
     SELECT string_agg(DISTINCT description,', ') description,
       sum(CASE WHEN type='CREDIT' THEN amount ELSE -amount END*CASE WHEN account_id='ACC_1' THEN -1 ELSE 1 END) delta
-    FROM ledger_entries GROUP BY created_at ORDER BY created_at
+    FROM ledger_entries GROUP BY created_at ORDER BY delta DESC,created_at
   LOOP
     PERFORM app_post('ACC_1',payment.delta,'Correction: '||payment.description);
   END LOOP;

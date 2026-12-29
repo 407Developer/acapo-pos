@@ -19,18 +19,20 @@ setupDatabase(`
     ('ACC_2A','DEBIT',50.25,'Restock payment','2026-09-03'),
     ('ACC_2A','DEBIT',70,'Restock payment','2026-09-04'),
     ('ACC_2A','CREDIT',70,'Payout release','2026-09-05');
-  UPDATE accounts SET name='Operating Vault (Gross Sales)' WHERE id='ACC_1';
+  UPDATE accounts SET name='Operating Vault (Gross Sales)',balance=30550.25 WHERE id='ACC_1';
 `);
 
 async function balances() {
   const { rows } = await db.query<{ id: string; balance: number }>(
     'SELECT id,balance::float balance FROM accounts ORDER BY id',
   );
-  return Object.fromEntries(rows.map((row) => [row.id, row.balance]));
+  const all = Object.fromEntries(rows.map((row) => [row.id, row.balance]));
+  expect(all.ACC_1).toBe(all.ACC_2A + all.ACC_2B + all.ACC_3);
+  return all;
 }
 
 const afterCorrection = {
-  ACC_1: 9449.75,
+  ACC_1: 30000,
   ACC_2A: 10000,
   ACC_2B: 10000,
   ACC_3: 10000,
@@ -73,6 +75,25 @@ it('takes earlier payments out of Account 1 once', async () => {
   expect(await balances()).toEqual(afterCorrection);
 });
 
+it('corrects a failed payout even when its sale was refunded in full', async () => {
+  await db.exec(`DELETE FROM schema_migrations WHERE version='v7'; DELETE FROM ledger_entries;
+    UPDATE accounts SET balance=0;
+    INSERT INTO ledger_entries(account_id,type,amount,description,created_at) VALUES
+      ('ACC_1','CREDIT',100,'Sale','2026-09-01'),('ACC_2A','CREDIT',60,'Sale','2026-09-01'),
+      ('ACC_2B','CREDIT',40,'Sale','2026-09-01'),
+      ('ACC_2A','DEBIT',60,'Restock payment','2026-09-02'),
+      ('ACC_2A','CREDIT',60,'Payout release','2026-09-03'),
+      ('ACC_1','DEBIT',100,'Refund','2026-09-04'),('ACC_2A','DEBIT',60,'Refund','2026-09-04'),
+      ('ACC_2B','DEBIT',40,'Refund','2026-09-04');`);
+  await rerunCurrentMigrations();
+  expect(await balances()).toEqual({
+    ACC_1: 0,
+    ACC_2A: 0,
+    ACC_2B: 0,
+    ACC_3: 0,
+  });
+});
+
 it('drops the old gross sales name', async () => {
   expect(await scalar("SELECT name FROM accounts WHERE id='ACC_1'")).toBe(
     'Operating Vault',
@@ -80,7 +101,9 @@ it('drops the old gross sales name', async () => {
 });
 
 it('lowers Account 1 by the full restock, and gives it back when the payout fails', async () => {
-  await db.exec("UPDATE accounts SET balance=100 WHERE id='ACC_2A'");
+  await db.exec(
+    "UPDATE accounts SET balance=CASE id WHEN 'ACC_1' THEN 20100 ELSE 100 END WHERE id IN ('ACC_1','ACC_2A')",
+  );
   const order = await scalar('SELECT record_restock(NULL,$1,2,150,100)', [
     await product(),
   ]);
@@ -101,7 +124,9 @@ it('lowers Account 1 by the full restock, and gives it back when the payout fail
 });
 
 it('lowers Account 1 by the full expense, and gives it back when the payout is reversed', async () => {
-  await db.exec("UPDATE accounts SET balance=30 WHERE id='ACC_3'");
+  await db.exec(
+    "UPDATE accounts SET balance=CASE id WHEN 'ACC_1' THEN 20030 ELSE 30 END WHERE id IN ('ACC_1','ACC_3')",
+  );
   const request = await scalar(
     "SELECT record_expense_entry('Fuel','Generator',100)",
   );
