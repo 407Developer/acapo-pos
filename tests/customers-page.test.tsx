@@ -104,7 +104,7 @@ it('finds a phone number however it is typed', async () => {
 it('adds a customer with a phone and a credit limit', async () => {
   render(<CustomersPage />);
   fireEvent.click(await screen.findByRole('button', { name: 'Add customer' }));
-  const dialog = screen.getByRole('dialog');
+  const dialog = await screen.findByRole('dialog');
   const type = (label: RegExp, value: string) =>
     fireEvent.change(within(dialog).getByLabelText(label), {
       target: { value },

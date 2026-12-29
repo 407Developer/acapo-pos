@@ -349,7 +349,9 @@ it('shows the new stock in the sale form after goods come back', async () => {
   tables.products = [
     { id: 'rice', name: 'Rice', sell_price: 100, stock_quantity: 6 },
   ];
-  fireEvent.click(screen.getByRole('button', { name: 'Record return' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Record return' }),
+  );
   expect(
     await screen.findByRole('option', { name: /Rice.*Stock: 6/ }),
   ).toBeInTheDocument();
