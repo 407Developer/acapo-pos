@@ -10,8 +10,10 @@ import {
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock('@/lib/supabase', () => ({ supabase: { rpc: mocks.rpc } }));
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+vi.mock('@/lib/supabase', () => ({
+  supabase: { from: mocks.from, rpc: mocks.rpc },
+}));
 import CustomersPage from '@/app/customers/page';
 
 const customers = [
@@ -36,6 +38,7 @@ const customers = [
     overdue: 0,
   },
 ];
+let saved: object;
 let role: string;
 let filters: [string, ...unknown[]][];
 
@@ -44,6 +47,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   role = 'manager';
   filters = [];
+  saved = customers[0];
+  mocks.from.mockReturnValue({
+    select: () => ({
+      eq: () => ({ single: async () => ({ data: saved, error: null }) }),
+    }),
+  });
   mocks.rpc.mockImplementation((name: string) => {
     if (name === 'app_role')
       return Promise.resolve({ data: role, error: null });
@@ -123,7 +132,15 @@ it('lets a cashier see but not change the credit limit', async () => {
   render(<CustomersPage />);
   const ada = (await screen.findByText('Ada')).closest('li')!;
   fireEvent.click(within(ada).getByRole('button', { name: 'Edit' }));
-  const limit = screen.getByLabelText(/Credit limit \(a manager/);
+  const limit = await screen.findByLabelText(/Credit limit \(a manager/);
   expect(limit).toBeDisabled();
   expect(limit).toHaveValue(500);
+});
+
+it('edits the customer as saved now, not as the page first showed them', async () => {
+  render(<CustomersPage />);
+  const ada = (await screen.findByText('Ada')).closest('li')!;
+  saved = { ...customers[0], notes: 'Moved shop' };
+  fireEvent.click(within(ada).getByRole('button', { name: 'Edit' }));
+  expect(await screen.findByLabelText('Notes')).toHaveValue('Moved shop');
 });

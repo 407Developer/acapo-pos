@@ -17,14 +17,19 @@ const blank = {
   notes: '',
 };
 
-export function RecordCreditForm({ onRecorded }: { onRecorded: () => void }) {
+export function RecordCreditForm({
+  version,
+  onRecorded,
+}: {
+  version: number;
+  onRecorded: () => void;
+}) {
   const [products, setProducts] = useState<
     { id: string; name: string; sell_price: number; stock_quantity: number }[]
   >([]);
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [version, setVersion] = useState(0);
   const saleKey = useRef<string | null>(null);
 
   useEffect(() => {
@@ -99,7 +104,6 @@ export function RecordCreditForm({ onRecorded }: { onRecorded: () => void }) {
       return;
     }
     set(blank);
-    setVersion((current) => current + 1);
     onRecorded();
   }
 

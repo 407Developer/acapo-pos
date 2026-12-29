@@ -294,6 +294,10 @@ it('gives several products to a customer found by search, once per try', async (
     p_key: expect.any(String),
   });
   expect(sales()[1][1]).toEqual(sales()[0][1]);
+  expect(
+    screen.queryByRole('list', { name: 'Matching customers' }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Customer')).toHaveValue('');
 });
 
 it('tells the manager how much to give back for returned goods', async () => {
@@ -322,7 +326,75 @@ it('tells the manager how much to give back for returned goods', async () => {
       p_quantity: 1,
       p_reason: 'Torn bag',
       p_restock: false,
+      p_refund: 50,
+      p_key: expect.any(String),
     }),
+  );
+});
+
+it('shows the new stock in the sale form after goods come back', async () => {
+  render(<CreditPage />);
+  await screen.findByRole('option', { name: /Rice.*Stock: 5/ });
+  const late = screen.getByText('Ada').closest('li')!;
+  fireEvent.click(
+    await within(late).findByRole('button', { name: 'Return goods' }),
+  );
+  fireEvent.change(await screen.findByLabelText('Reason'), {
+    target: { value: 'Torn bag' },
+  });
+  tables.products = [
+    { id: 'rice', name: 'Rice', sell_price: 100, stock_quantity: 6 },
+  ];
+  fireEvent.click(screen.getByRole('button', { name: 'Record return' }));
+  expect(
+    await screen.findByRole('option', { name: /Rice.*Stock: 6/ }),
+  ).toBeInTheDocument();
+});
+
+it('says so when the goods came back while the page was open', async () => {
+  render(<CreditPage />);
+  const late = (await screen.findByText('Ada')).closest('li')!;
+  const button = await within(late).findByRole('button', {
+    name: 'Return goods',
+  });
+  tables.credit_sales = [
+    {
+      ...sale,
+      status: 'returned',
+      total_amount: 0,
+      amount_paid: 0,
+      credit_sale_items: [
+        {
+          ...sale.credit_sale_items[0],
+          credit_returns: [
+            { id: 'r1', quantity: 2, amount: 200, refund_amount: 50 },
+          ],
+        },
+      ],
+    },
+  ];
+  fireEvent.click(button);
+  expect(
+    await screen.findByText('These goods were already returned'),
+  ).toBeInTheDocument();
+  expect(await screen.findByText(/2 returned/)).toBeInTheDocument();
+});
+
+it('puts a payment made since the page opened on the invoice', async () => {
+  render(<CreditPage />);
+  const late = (await screen.findByText('Ada')).closest('li')!;
+  tables.credit_sales = [{ ...sale, amount_paid: 120 }];
+  fireEvent.click(within(late).getByRole('button', { name: 'Invoice' }));
+  await waitFor(() =>
+    expect(mocks.download).toHaveBeenCalledWith(
+      expect.objectContaining({
+        summary: [
+          ['Total', 200],
+          ['Paid', 120],
+          ['BALANCE DUE', 80],
+        ],
+      }),
+    ),
   );
 });
 
@@ -344,17 +416,19 @@ it('makes an invoice that shows returned goods and the balance', async () => {
   render(<CreditPage />);
   expect(await screen.findByText(/1 returned/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Invoice' }));
-  expect(mocks.download).toHaveBeenCalledWith(
-    expect.objectContaining({
-      title: 'INVOICE',
-      customer_name: 'Ada',
-      summary: [
-        ['Total', 200],
-        ['Goods returned', -100],
-        ['Paid', 50],
-        ['BALANCE DUE', 50],
-      ],
-    }),
+  await waitFor(() =>
+    expect(mocks.download).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'INVOICE',
+        customer_name: 'Ada',
+        summary: [
+          ['Total', 200],
+          ['Goods returned', -100],
+          ['Paid', 50],
+          ['BALANCE DUE', 50],
+        ],
+      }),
+    ),
   );
 });
 
@@ -390,4 +464,15 @@ it('shows who took each payment and keeps errors inside the dialog', async () =>
     'record_credit_payment',
     expect.anything(),
   );
+});
+
+it('does not ask for a written-off debt on the invoice', async () => {
+  tables.credit_sales = [{ ...sale, status: 'written_off' }];
+  render(<CreditPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Invoice' }));
+  await waitFor(() => expect(mocks.download).toHaveBeenCalled());
+  expect(mocks.download.mock.calls[0][0].summary).toContainEqual([
+    'WRITTEN OFF',
+    150,
+  ]);
 });

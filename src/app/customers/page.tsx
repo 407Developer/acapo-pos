@@ -6,7 +6,11 @@ import { HandCoins, Pencil, Plus, Users } from 'lucide-react';
 import { CustomerDialog } from '@/components/CustomerDialog';
 import { Field } from '@/components/Field';
 import { Button, PageSkeleton } from '@/components/Loading';
-import { customerFilter, type CustomerBalance } from '@/lib/customers';
+import {
+  customerFilter,
+  type Customer,
+  type CustomerBalance,
+} from '@/lib/customers';
 import { errorText, formatNaira } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
 
@@ -40,7 +44,9 @@ export default function CustomersPage() {
   }>();
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [dialog, setDialog] = useState<{ customer?: CustomerBalance }>();
+  const [dialog, setDialog] = useState<{ customer?: Customer }>();
+  const [opening, setOpening] = useState('');
+  const [editError, setEditError] = useState('');
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -74,6 +80,20 @@ export default function CustomersPage() {
 
   const closeDialog = useCallback(() => setDialog(undefined), []);
 
+  async function edit(id: string) {
+    setOpening(id);
+    setMessage('');
+    setEditError('');
+    const { data, error } = await supabase
+      .from('customers')
+      .select('*')
+      .eq('id', id)
+      .single();
+    setOpening('');
+    if (error) setEditError(errorText(error, 'Could not open this customer'));
+    else setDialog({ customer: data });
+  }
+
   if (!list && !error) return <PageSkeleton />;
 
   const pages = Math.max(1, Math.ceil((list?.count ?? 0) / pageSize));
@@ -99,6 +119,15 @@ export default function CustomersPage() {
           className="mb-4 p-3 rounded-lg text-sm bg-green-100 text-green-800"
         >
           {message}
+        </p>
+      )}
+
+      {editError && (
+        <p
+          role="alert"
+          className="mb-4 p-3 rounded-lg text-sm bg-red-100 text-red-800"
+        >
+          {editError}
         </p>
       )}
 
@@ -183,7 +212,8 @@ export default function CustomersPage() {
                     <HandCoins className="w-4 h-4" /> Credit sales
                   </Link>
                   <Button
-                    onClick={() => setDialog({ customer })}
+                    busy={opening === customer.id}
+                    onClick={() => edit(customer.id)}
                     className={`${actionClass} text-gray-700 bg-gray-100 hover:bg-gray-200`}
                   >
                     <Pencil className="w-4 h-4" /> Edit

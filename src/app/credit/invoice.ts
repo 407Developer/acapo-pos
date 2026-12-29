@@ -12,7 +12,13 @@ export function downloadInvoice(sale: CreditSale) {
     .reduce((sum, { amount }) => sum + amount, 0);
   const summary: [string, number][] = [['Total', sale.total_amount + returned]];
   if (returned) summary.push(['Goods returned', -returned]);
-  summary.push(['Paid', sale.amount_paid], ['BALANCE DUE', balance(sale)]);
+  summary.push(
+    ['Paid', sale.amount_paid],
+    [
+      sale.status === 'written_off' ? 'WRITTEN OFF' : 'BALANCE DUE',
+      balance(sale),
+    ],
+  );
 
   return downloadReceipt({
     title: invoiceTitle(sale),

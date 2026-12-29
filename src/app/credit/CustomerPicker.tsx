@@ -57,6 +57,12 @@ export function CustomerPicker({
     };
   }, [search]);
 
+  function pick(customer: CustomerBalance) {
+    setTerm('');
+    setFound(undefined);
+    onChange(customer);
+  }
+
   async function added(id: string) {
     setAdding(false);
     const { data, error } = await supabase
@@ -64,7 +70,7 @@ export function CustomerPicker({
       .eq('id', id)
       .single();
     if (error) setError(errorText(error, 'Could not load the new customer'));
-    else onChange(data as CustomerBalance);
+    else pick(data as CustomerBalance);
   }
 
   if (customer)
@@ -79,10 +85,7 @@ export function CustomerPicker({
         <button
           type="button"
           className={linkClass}
-          onClick={() => {
-            setTerm('');
-            onChange(null);
-          }}
+          onClick={() => onChange(null)}
         >
           Change
         </button>
@@ -113,7 +116,7 @@ export function CustomerPicker({
             <li key={match.id}>
               <button
                 type="button"
-                onClick={() => onChange(match)}
+                onClick={() => pick(match)}
                 className="w-full min-h-11 px-3 py-2 text-left hover:bg-gray-50"
               >
                 <span className="block font-medium break-words">

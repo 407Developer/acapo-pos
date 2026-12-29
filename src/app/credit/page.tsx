@@ -169,9 +169,9 @@ function CreditSales() {
 
   const closeDialog = useCallback(() => setDialog(null), []);
 
-  async function openDialog(kind: OpenDialog['kind'], { id }: CreditSale) {
+  async function loadSale(action: string, { id }: CreditSale) {
     if (opening) return;
-    setOpening(`${kind} ${id}`);
+    setOpening(`${action} ${id}`);
     setMessage(null);
     const { data, error } = await supabase
       .from('credit_sales')
@@ -184,10 +184,16 @@ function CreditSales() {
         type: 'error',
         text: errorText(error, 'Could not open this credit sale'),
       });
-    else if (kind === 'return' && !data.credit_sale_items.some(keptQuantity)) {
+    return data as CreditSale | null | undefined;
+  }
+
+  async function openDialog(kind: OpenDialog['kind'], listed: CreditSale) {
+    const sale = await loadSale(kind, listed);
+    if (!sale) return;
+    if (kind === 'return' && !sale.credit_sale_items.some(keptQuantity)) {
       setMessage({ type: 'error', text: 'These goods were already returned' });
       setVersion((current) => current + 1);
-    } else setDialog({ kind, sale: data });
+    } else setDialog({ kind, sale });
   }
 
   function saved(text: string) {
@@ -232,7 +238,9 @@ function CreditSales() {
     }
   }
 
-  async function invoice(sale: CreditSale) {
+  async function invoice(listed: CreditSale) {
+    const sale = await loadSale('invoice', listed);
+    if (!sale) return;
     try {
       await downloadInvoice(sale);
     } catch (error) {
@@ -306,6 +314,7 @@ function CreditSales() {
       )}
 
       <RecordCreditForm
+        version={version}
         onRecorded={() =>
           saved('Credit sale recorded — goods released, awaiting payment')
         }
@@ -488,6 +497,7 @@ function CreditSales() {
                       <Pencil className="w-4 h-4" /> Edit
                     </Button>
                     <Button
+                      busy={opening === `invoice ${sale.id}`}
                       onClick={() => invoice(sale)}
                       className={twMerge(
                         actionClass,
