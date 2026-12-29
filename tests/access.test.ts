@@ -76,7 +76,7 @@ describe('sign-ins', () => {
     expect(await count('LOGIN_FAILED')).toBe(6);
     expect(await titles()).toContainEqual([
       'Cashier',
-      'Wrong password for this account',
+      'Wrong password reported at login',
     ]);
   });
 

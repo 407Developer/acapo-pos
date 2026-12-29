@@ -55,7 +55,7 @@ const records: Record<string, string> = {
 
 const accessTitles: Record<string, string> = {
   LOGIN: 'Signed in',
-  LOGIN_FAILED: 'Wrong password for this account',
+  LOGIN_FAILED: 'Wrong password reported at login',
   PIN_FAILED: 'Entered a wrong PIN',
   PIN_LOCKED: 'Blocked for a while after too many PIN attempts',
 };
