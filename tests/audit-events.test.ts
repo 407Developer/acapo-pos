@@ -99,10 +99,7 @@ it('shows one plain sentence for each thing staff did', async () => {
   const writeOff = await latest();
   expect(eventTitle(writeOff)).toBe('Wrote off ₦150.00 owed by Ada');
   expect(eventNote(writeOff)).toBe('Moved away');
-  await db.query(
-    "SELECT update_credit_sale($1,'Ada Obi',NULL,NULL,'Called twice')",
-    [debt],
-  );
+  await db.query("SELECT update_credit_sale($1,NULL,'Called twice')", [debt]);
   const correction = await latest();
   expect(eventTitle(correction)).toBe('Changed Ada’s credit sale');
   expect(eventNote(correction)).toBeNull();

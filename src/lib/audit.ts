@@ -189,7 +189,7 @@ export function eventTitle({ kind, entries }: AuditEvent) {
     if (returned) {
       const customer = find('credit_sales')?.new?.customer_name ?? 'A customer';
       const refund = Number(returned.refund_amount)
-        ? `, refunded ${show('amount', returned.refund_amount)}`
+        ? `, ${show('amount', returned.refund_amount)} to refund`
         : '';
       return `${customer} returned ${goods(returned)} bought on credit${refund}`;
     }
