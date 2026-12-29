@@ -1,6 +1,7 @@
 import {
   verifyWebhookSignature,
   parseCreditReference,
+  paysCredit,
   verifyTransaction,
   verifyTransfer,
 } from '@/lib/paystack';
@@ -29,12 +30,7 @@ export async function POST(request: Request) {
       const creditId = parseCreditReference(reference);
       if (creditId) {
         const verified = await verifyTransaction(reference);
-        if (
-          verified.status !== 'success' ||
-          verified.currency !== 'NGN' ||
-          verified.reference !== reference ||
-          verified.metadata?.credit_sale_id !== creditId
-        )
+        if (!paysCredit(verified, reference, creditId))
           return Response.json(
             { error: 'Charge verification mismatch' },
             { status: 400 },

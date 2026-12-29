@@ -1,6 +1,10 @@
 import type { Metadata } from 'next';
 import { formatNaira } from '@/lib/format';
-import { parseCreditReference, verifyTransaction } from '@/lib/paystack';
+import {
+  parseCreditReference,
+  paysCredit,
+  verifyTransaction,
+} from '@/lib/paystack';
 
 export const metadata: Metadata = {
   title: 'Payment status — Jobon Ltd',
@@ -10,14 +14,16 @@ export const metadata: Metadata = {
 const failed = ['failed', 'abandoned', 'reversed'];
 
 async function paymentStatus(reference: string | string[] | undefined) {
-  if (typeof reference !== 'string' || !parseCreditReference(reference))
+  const creditSaleId =
+    typeof reference === 'string' && parseCreditReference(reference);
+  if (typeof reference !== 'string' || !creditSaleId)
     return {
       heading: 'We could not find this payment',
       text: 'Open the payment link you were sent, or contact the shop.',
     };
   try {
     const payment = await verifyTransaction(reference);
-    if (payment.status === 'success')
+    if (paysCredit(payment, reference, creditSaleId))
       return {
         heading: 'Payment received',
         text: `Thank you. We received ${formatNaira(payment.amount / 100)}. You can close this page.`,

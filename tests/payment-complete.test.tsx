@@ -4,7 +4,8 @@ import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import PaymentCompletePage from '@/app/payment-complete/page';
 
-const reference = 'credit_00000000-0000-4000-8000-000000000040_abc';
+const creditSaleId = '00000000-0000-4000-8000-000000000040';
+const reference = `credit_${creditSaleId}_abc`;
 const paystack = vi.fn();
 
 beforeEach(() => {
@@ -30,9 +31,19 @@ async function open(query: Record<string, string>) {
   return screen.getByRole('heading').textContent;
 }
 
-function paystackSays(status: string) {
+function paystackSays(status: string, changes = {}) {
   paystack.mockResolvedValue(
-    Response.json({ status: true, data: { status, amount: 250050 } }),
+    Response.json({
+      status: true,
+      data: {
+        status,
+        amount: 250050,
+        currency: 'NGN',
+        reference,
+        metadata: { credit_sale_id: creditSaleId },
+        ...changes,
+      },
+    }),
   );
 }
 
@@ -48,6 +59,15 @@ it.each([
 ])('shows a %s payment as not received', async (status, heading) => {
   paystackSays(status);
   expect(await open({ reference })).toBe(heading);
+});
+
+it.each([
+  ['another currency', { currency: 'USD' }],
+  ['another payment', { reference: 'credit_other' }],
+  ['another credit sale', { metadata: { credit_sale_id: 'other' } }],
+])('does not confirm a payment for %s', async (_, changes) => {
+  paystackSays('success', changes);
+  expect(await open({ reference })).toBe('We are confirming your payment');
 });
 
 it('tells the customer not to pay again when Paystack cannot be reached', async () => {

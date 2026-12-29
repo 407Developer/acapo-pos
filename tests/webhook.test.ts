@@ -5,7 +5,8 @@ const mocks = vi.hoisted(() => ({
   verifyTransfer: vi.fn(),
   rpc: vi.fn(),
 }));
-vi.mock('@/lib/paystack', () => ({
+vi.mock('@/lib/paystack', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/paystack')>()),
   verifyWebhookSignature: mocks.signature,
   verifyTransaction: mocks.verify,
   verifyTransfer: mocks.verifyTransfer,
