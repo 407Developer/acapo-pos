@@ -106,3 +106,17 @@ it('records one block when somebody passes the PIN limit', async () => {
     ['Manager', 'Blocked for a while after too many PIN attempts'],
   ]);
 });
+
+it('keeps the PIN limit when the block cannot be recorded', async () => {
+  await db.exec('ALTER TABLE audit_trail RENAME TO audit_trail_away');
+  await asServer();
+  const allowed = [];
+  for (let i = 0; i < 7; i++)
+    allowed.push(await scalar('SELECT consume_pin_attempt($1)', [manager]));
+  expect(allowed.filter(Boolean)).toHaveLength(5);
+  expect(
+    await scalar('SELECT attempts FROM pin_attempts WHERE user_id=$1', [
+      manager,
+    ]),
+  ).toBe(7);
+});

@@ -40,7 +40,13 @@ BEGIN
     SET attempts=CASE WHEN pin_attempts.window_start<now()-interval '15 minutes' THEN 1 ELSE pin_attempts.attempts+1 END,
     window_start=CASE WHEN pin_attempts.window_start<now()-interval '15 minutes' THEN now() ELSE pin_attempts.window_start END
     RETURNING attempts INTO n;
-  IF n=6 THEN PERFORM app_log_access(p_user_id,'PIN_LOCKED'); END IF;
+  IF n=6 THEN
+    BEGIN
+      PERFORM app_log_access(p_user_id,'PIN_LOCKED');
+    EXCEPTION WHEN OTHERS THEN
+      RAISE WARNING 'Could not record a PIN block: %',SQLERRM;
+    END;
+  END IF;
   RETURN n<=5;
 END $$;
 
