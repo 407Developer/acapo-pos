@@ -26,6 +26,7 @@ import {
   X,
   Undo2,
   ClipboardList,
+  Users,
 } from 'lucide-react';
 
 const navItems = [
@@ -36,6 +37,7 @@ const navItems = [
   { href: '/vendors', label: 'Vendors', icon: Store },
   { href: '/history', label: 'History', icon: History },
   { href: '/credit', label: 'Credit Sales', icon: HandCoins },
+  { href: '/customers', label: 'Customers', icon: Users },
   { href: '/expenses', label: 'Expenses', icon: AlertCircle },
   { href: '/approvals', label: 'Approvals', icon: CheckCircle },
   { href: '/reports', label: 'Reports', icon: BarChart3 },

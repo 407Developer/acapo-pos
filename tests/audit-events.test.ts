@@ -10,6 +10,8 @@ import {
   actAs,
   admin,
   cashier,
+  creditSale,
+  customer,
   db,
   fails,
   manager,
@@ -63,16 +65,32 @@ it('shows one plain sentence for each thing staff did', async () => {
   );
   expect(eventNote(refund)).toBe('Torn bag');
 
-  await db.query("SELECT record_credit_sale($1,2,'Ada',NULL,NULL,NULL)", [
-    rice,
-  ]);
-  expect(eventTitle(await latest())).toBe(
-    'Gave 2 × Rice to Ada on credit for ₦200.00',
-  );
+  const ada = await customer();
+  expect(eventTitle(await latest())).toBe('Added customer Ada');
 
-  const debt = await scalar(
-    "SELECT id FROM credit_sales WHERE customer_name='Ada'",
+  const beans = await product();
+  await db.query("UPDATE products SET name='Beans' WHERE id=$1", [beans]);
+  await nextAction();
+  const debt = await creditSale(
+    [
+      [rice, 2],
+      [beans, 1],
+    ],
+    ada,
   );
+  const given = eventTitle(await latest());
+  expect(given).toMatch(/^Gave .+, .+ to Ada on credit for ₦300\.00$/);
+  expect(given).toContain('2 × Rice');
+  expect(given).toContain('1 × Beans');
+
+  const lent = await scalar(
+    "SELECT id FROM credit_sale_items WHERE credit_sale_id=$1 AND product_name='Beans'",
+    [debt],
+  );
+  await db.query("SELECT record_credit_return($1,1,'Weevils')", [lent]);
+  const returned = await latest();
+  expect(eventTitle(returned)).toBe('Ada returned 1 × Beans bought on credit');
+  expect(eventNote(returned)).toBe('Weevils');
   await db.query("SELECT record_credit_payment($1,50,'part-1')", [debt]);
   expect(eventTitle(await latest())).toBe(
     'Received ₦50.00 from Ada for goods on credit',
@@ -81,10 +99,7 @@ it('shows one plain sentence for each thing staff did', async () => {
   const writeOff = await latest();
   expect(eventTitle(writeOff)).toBe('Wrote off ₦150.00 owed by Ada');
   expect(eventNote(writeOff)).toBe('Moved away');
-  await db.query(
-    "SELECT update_credit_sale($1,'Ada Obi',NULL,NULL,'Called twice')",
-    [debt],
-  );
+  await db.query("SELECT update_credit_sale($1,NULL,'Called twice')", [debt]);
   const correction = await latest();
   expect(eventTitle(correction)).toBe('Changed Ada’s credit sale');
   expect(eventNote(correction)).toBeNull();
@@ -145,11 +160,11 @@ it('shows changed values as before and after, without the PIN', async () => {
 it('filters by staff and activity, and counts every match', async () => {
   await db.exec('DELETE FROM audit_trail');
   const rice = await product();
+  const ada = await customer();
+  await db.exec("DELETE FROM audit_trail WHERE table_name='customers'");
   await nextAction();
   await actAs(manager);
-  await db.query("SELECT record_credit_sale($1,1,'Ada',NULL,NULL,NULL)", [
-    rice,
-  ]);
+  await creditSale([[rice, 1]], ada);
   await nextAction();
   await actAs(admin);
   await db.query("SELECT adjust_stock($1,1,'Found one')", [rice]);

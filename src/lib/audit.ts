@@ -23,6 +23,7 @@ export const activities: Record<string, string> = {
   credit_sale: 'Credit sales',
   credit_payment: 'Credit payments',
   return: 'Returns',
+  customer: 'Customers',
   expense: 'Expenses and approvals',
   restock: 'Restocking',
   stock: 'Products and stock',
@@ -35,7 +36,10 @@ const records: Record<string, string> = {
   accounts: 'account',
   approval_requests: 'expense request',
   credit_payments: 'credit payment',
+  credit_returns: 'credit return',
+  credit_sale_items: 'credit sale item',
   credit_sales: 'credit sale',
+  customers: 'customer',
   expenses: 'expense',
   ledger_entries: 'ledger entry',
   products: 'product',
@@ -65,9 +69,9 @@ const labels: Record<string, string> = {
 };
 
 const money =
-  /^(balance|amount|.*_amount|.*_price|unit_cost|amount_.*|cost_received|debit_.*|borrowed_from_acc2b)$/;
+  /^(balance|amount|.*_amount|.*_price|unit_cost|total_cost|credit_limit|amount_.*|cost_received|debit_.*|borrowed_from_acc2b)$/;
 const hidden =
-  /^(id|created_at|checkout_key|cost_estimated|pin_attempts)$|_id$/;
+  /^(id|created_at|checkout_key|cost_estimated|pin_attempts|sale_key)$|_id$/;
 
 function label(field: string) {
   const words = labels[field] ?? field.replaceAll('_', ' ');
@@ -159,8 +163,13 @@ export function eventTitle({ kind, entries }: AuditEvent) {
 
   if (kind === 'credit_sale') {
     const sale = find('credit_sales')!;
-    if (sale.action === 'INSERT')
-      return `Gave ${goods(sale.new)} to ${sale.new?.customer_name} on credit for ${show('amount', sale.new?.total_amount)}`;
+    if (sale.action === 'INSERT') {
+      const items = entries.filter((e) => e.table === 'credit_sale_items');
+      const given = (items.length ? items : [sale])
+        .map((e) => goods(e.new))
+        .join(', ');
+      return `Gave ${given} to ${sale.new?.customer_name} on credit for ${show('amount', sale.new?.total_amount)}`;
+    }
     if (
       sale.new?.status === 'written_off' &&
       sale.old?.status !== 'written_off'
@@ -176,9 +185,19 @@ export function eventTitle({ kind, entries }: AuditEvent) {
   }
 
   if (kind === 'return') {
+    const returned = find('credit_returns')?.new;
+    if (returned) {
+      const customer = find('credit_sales')?.new?.customer_name ?? 'A customer';
+      const refund = Number(returned.refund_amount)
+        ? `, ${show('amount', returned.refund_amount)} to refund`
+        : '';
+      return `${customer} returned ${goods(returned)} bought on credit${refund}`;
+    }
     const { new: row } = find('sale_returns')!;
     return `Recorded a return of ${goods(row)}, ${show('amount', row?.refund_amount)} to refund`;
   }
+
+  if (kind === 'customer') return entryTitle(find('customers')!);
 
   if (kind === 'expense') {
     const request = find('approval_requests');
