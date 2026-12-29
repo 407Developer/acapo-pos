@@ -50,3 +50,13 @@ Run the smoke test in the deployment guide with test data. Historical audit even
 v5 creates one customer for each different name and email pair on existing credit sales, and one item for each existing sale. It cannot tell that two spellings are the same person, so check the Customers page afterward.
 
 The live database already has an earlier `v3` row and a `credit_returns` table that recorded one return for a whole sale. v5 keeps those returns and moves them to the new layout. It also removes the old `return_credit_sale` function, because `record_credit_return` replaces it. Run every file from v3 on, even though `schema_migrations` already lists `v3`.
+
+## Account 1 in v7
+
+Before v7, restocks and expenses left ACC_1 unchanged, so it showed all sales ever collected. From v7 it goes down with each payment. The first run adds one `Correction:` ledger entry to ACC_1 for each earlier payment. It matches ledger entries by their time and leaves the other accounts unchanged. A second run adds nothing.
+
+After v7, this query must return zero if every opening balance also matched:
+
+```sql
+SELECT sum(CASE WHEN id = 'ACC_1' THEN balance ELSE -balance END) FROM accounts;
+```
