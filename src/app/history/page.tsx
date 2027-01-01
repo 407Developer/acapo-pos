@@ -30,59 +30,20 @@ export default function HistoryPage() {
     try {
       const { data: txRows } = await supabase
         .from('transactions')
-        .select('*')
+        .select(
+          '*,transaction_items(product_name,quantity,unit_price),credit_sales(credit_sale_items(product_name,quantity))',
+        )
         .throwOnError()
         .order('created_at', { ascending: false })
         .limit(100);
 
       if (!txRows) return;
 
-      const txIds = txRows.map((t) => t.id);
-      if (txIds.length === 0) {
-        setTransactions([]);
-        return;
-      }
-
-      const { data: itemRows } = await supabase
-        .from('transaction_items')
-        .select('*')
-        .throwOnError()
-        .in('transaction_id', txIds);
-
-      const creditSaleIds = [
-        ...new Set(txRows.map((t) => t.credit_sale_id).filter(Boolean)),
-      ];
-      const { data: creditRows } = creditSaleIds.length
-        ? await supabase
-            .from('credit_sales')
-            .select('id,credit_sale_items(product_name,quantity)')
-            .throwOnError()
-            .in('id', creditSaleIds)
-        : { data: [] };
-      const creditGoods = new Map(
-        creditRows?.map((c) => [
-          c.id,
-          c.credit_sale_items
-            .map((i) => `${i.quantity}x ${i.product_name}`)
-            .join(', '),
-        ]),
-      );
-
-      const itemsByTx: Record<string, TransactionItem[]> = {};
-      if (itemRows) {
-        for (const item of itemRows) {
-          if (!itemsByTx[item.transaction_id])
-            itemsByTx[item.transaction_id] = [];
-          itemsByTx[item.transaction_id].push({
-            product_name: item.product_name,
-            quantity: item.quantity,
-            unit_price: item.unit_price,
-          });
-        }
-      }
-
       const grouped = txRows.map((tx) => {
-        const items = itemsByTx[tx.id] || [];
+        const items: TransactionItem[] = tx.transaction_items;
+        const creditGoods = tx.credit_sales?.credit_sale_items
+          .map((i: TransactionItem) => `${i.quantity}x ${i.product_name}`)
+          .join(', ');
         const total = Number(
           tx.amount_received ??
             items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0),
@@ -95,7 +56,7 @@ export default function HistoryPage() {
           total,
           creditFor:
             tx.source === 'credit_payment'
-              ? (creditGoods.get(tx.credit_sale_id) ?? 'a credit sale')
+              ? (creditGoods ?? 'a credit sale')
               : null,
         };
       });

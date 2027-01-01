@@ -50,7 +50,7 @@ async function loadDashboard() {
       .eq('status', 'outstanding'),
     supabase
       .from('transactions')
-      .select('*')
+      .select('*,transaction_items(product_name,quantity,unit_price)')
       .throwOnError()
       .order('created_at', { ascending: false })
       .limit(5),
@@ -59,15 +59,6 @@ async function loadDashboard() {
       .setHeader('saved-as', 'sales-today')
       .throwOnError(),
   ]);
-  const { data: itemRows } = await supabase
-    .from('transaction_items')
-    .select('*')
-    .throwOnError()
-    .in(
-      'transaction_id',
-      txRows.map((t) => t.id),
-    )
-    .setHeader('saved-as', 'recent-items');
 
   return {
     accounts: accounts as Account[],
@@ -76,7 +67,7 @@ async function loadDashboard() {
       0,
     ),
     recentTx: txRows.map((tx): Transaction => {
-      const items = itemRows.filter((item) => item.transaction_id === tx.id);
+      const items: Transaction['items'] = tx.transaction_items;
       return {
         id: tx.id,
         customer_name: tx.customer_name,

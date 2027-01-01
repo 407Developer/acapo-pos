@@ -19,6 +19,7 @@ vi.mock('@/lib/supabase', async () => {
     }),
   };
 });
+import HistoryPage from '@/app/history/page';
 import DashboardPage from '@/app/page';
 import OfflineStatus from '@/components/OfflineStatus';
 import { forgetShownCopies } from '@/lib/offline';
@@ -105,7 +106,14 @@ it('stops saying that the dashboard is old once it shows a sale made since', asy
     if (url.includes('/rpc/')) return Response.json({ revenue: 0 });
     return Response.json(
       url.includes('/transactions')
-        ? [{ id: sale, customer_name: sale, amount_received: 1 }]
+        ? [
+            {
+              id: sale,
+              customer_name: sale,
+              amount_received: 1,
+              transaction_items: [],
+            },
+          ]
         : [],
     );
   };
@@ -147,3 +155,78 @@ it('does not warn about saved data that arrives after its page was left', async 
   expect(screen.getByRole('status')).toHaveTextContent('No internet.');
   expect(screen.getByRole('status')).not.toHaveTextContent('data saved on');
 });
+
+it('still says that a page shows saved data when an answer arrives for a page that was left', async () => {
+  server.mockImplementation(async () => Response.json([{ revenue: '100' }]));
+  await readReport();
+  await settle();
+
+  let answer: (response: Response) => void = () => {};
+  server.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+  const left = readReport();
+  await settle();
+  act(forgetShownCopies);
+  server.mockRejectedValue(new TypeError('Failed to fetch'));
+  render(<Shop />);
+  await settle();
+  expect(screen.getByRole('status')).toHaveTextContent(/data saved on/);
+
+  await act(async () => {
+    answer(Response.json([{ revenue: '250' }]));
+    await left;
+  });
+  expect(screen.getByText('Revenue 100')).toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent(/data saved on/);
+});
+
+it.each([
+  ['dashboard', DashboardPage],
+  ['history', HistoryPage],
+])(
+  'shows the items of the newest sale on the %s when the internet stops right after it loads',
+  async (_name, Page) => {
+    const sale = (product_name: string) => ({
+      id: product_name,
+      customer_name: 'Ada',
+      amount_received: 1,
+      created_at: '2027-01-01T10:00:00Z',
+      transaction_items: [
+        {
+          transaction_id: product_name,
+          product_name,
+          quantity: 2,
+          unit_price: 1,
+        },
+      ],
+    });
+    const online =
+      (product: string): typeof fetch =>
+      async (input) => {
+        const url = String(input);
+        if (url.includes('/rpc/')) return Response.json({ revenue: 0 });
+        if (url.includes('/transaction_items'))
+          return Response.json(sale(product).transaction_items);
+        return Response.json(
+          url.includes('/transactions') ? [sale(product)] : [],
+        );
+      };
+    server.mockImplementation(online('Rice'));
+    render(<Page />);
+    await screen.findByText(/Rice/);
+    await settle();
+    cleanup();
+
+    server.mockImplementation(async (input, init) => {
+      if (String(input).includes('/transaction_items'))
+        throw new TypeError('Failed to fetch');
+      return online('Oil')(input, init);
+    });
+    render(<Page />);
+    await settle();
+    cleanup();
+
+    server.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(<Page />);
+    expect(await screen.findByText(/Oil/)).toBeInTheDocument();
+  },
+);

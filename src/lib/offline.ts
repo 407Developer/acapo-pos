@@ -148,6 +148,7 @@ async function read(key: string, url: string, init: RequestInit) {
     const response = await Promise.race([live, late]);
     if (
       response.ok &&
+      askedOn === pageView &&
       !response.headers.has('saved-at') &&
       shownCopies.delete(key)
     )
