@@ -35,6 +35,8 @@ For a fresh Supabase database, run these files in SQL Editor in this order:
 
 Existing installations need only the files after the last one they applied; `SELECT version FROM schema_migrations` lists them from v2 on. Read [the v2 guide](docs/migration-v2.md) before applying v2 to existing data. Apply a migration before you deploy the app version that needs it. If you rerun v2, rerun every later file after it, in order. Migration files are committed for operator review; the app does not run them on startup.
 
+To build the Android app, read [the Android guide](docs/android-app.md).
+
 Visit `/signup` to register an organization. This creates the organization, its four empty accounts, and its first admin, who signs in at once. No email proof is asked, and at most 20 organizations can register in one hour. The server makes every account, so you can turn off public email signup in Supabase.
 
 ## Workflows

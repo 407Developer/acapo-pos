@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Field } from '@/components/Field';
 import { Button } from '@/components/Loading';
+import { apiUrl } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 
 export default function SignupPage() {
@@ -22,7 +23,7 @@ export default function SignupPage() {
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/register', {
+      const response = await fetch(apiUrl('/api/register'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

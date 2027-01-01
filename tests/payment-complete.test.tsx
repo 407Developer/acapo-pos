@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import PaymentCompletePage from '@/app/payment-complete/page';
+import PaymentCompletePage from '@/app/payment-complete/page.web';
 
 const creditSaleId = '00000000-0000-4000-8000-000000000040';
 const reference = `credit_${creditSaleId}_abc`;
@@ -24,7 +24,6 @@ afterEach(() => {
 async function open(query: Record<string, string>) {
   render(
     await PaymentCompletePage({
-      params: Promise.resolve({}),
       searchParams: Promise.resolve(query),
     }),
   );

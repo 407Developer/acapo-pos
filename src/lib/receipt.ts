@@ -1,6 +1,7 @@
 'use client';
 
 import jsPDF from 'jspdf';
+import { saveFile } from './app';
 import { formatNaira } from './format';
 import { loadOrganization } from './use-organization';
 
@@ -140,5 +141,8 @@ export async function downloadReceipt(data: ReceiptData) {
   const { data: organization } = await loadOrganization();
   if (!organization) throw new Error('Could not load your organization');
   const doc = await generateReceipt(data, organization);
-  doc.save(`${data.title.toLowerCase()}-${data.id.slice(0, 8)}.pdf`);
+  await saveFile(
+    `${data.title.toLowerCase()}-${data.id.slice(0, 8)}.pdf`,
+    doc.output('blob'),
+  );
 }

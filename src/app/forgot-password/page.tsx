@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Link from 'next/link';
+import { siteUrl } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/Loading';
 export default function ForgotPasswordPage() {
@@ -14,7 +15,7 @@ export default function ForgotPasswordPage() {
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(
         email.trim(),
-        { redirectTo: `${window.location.origin}/reset-password` },
+        { redirectTo: `${siteUrl()}/reset-password` },
       );
       if (error) throw new Error(error.message);
       setMessage(
