@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom/vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { table } from './helpers/table';
+
+const mocks = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }));
+vi.mock('@/lib/supabase', () => ({
+  supabase: { from: mocks.from, rpc: mocks.rpc },
+}));
+vi.mock('@/lib/api-client', () => ({ apiFetch: vi.fn() }));
+import RestockPage from '@/app/restock/page';
+import InventoryPage from '@/app/inventory/page';
+
+const product = (stock_quantity: number) => ({
+  id: 'p1',
+  name: 'Vinyl tiles',
+  sku: 'V1',
+  cost_price: 100,
+  sell_price: 150,
+  stock_quantity,
+});
+let rows: Record<string, Record<string, unknown>[]>;
+const needed = () =>
+  within(
+    screen
+      .getByRole('heading', { name: 'Restock needed' })
+      .closest('div') as HTMLElement,
+  );
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+beforeEach(() => {
+  vi.useFakeTimers();
+  rows = {
+    products: [product(8)],
+    vendors: [],
+    restock_orders: [],
+    stock_movements: [
+      {
+        id: 'm1',
+        product_id: 'p1',
+        product_name: 'Vinyl tiles',
+        movement_type: 'sale',
+        quantity_change: -4,
+        unit_price: 150,
+        created_at: new Date().toISOString(),
+      },
+    ],
+  };
+  mocks.from.mockImplementation((name: string) => table(rows[name]));
+});
+
+it('takes a product off the needed list once it is restocked elsewhere', async () => {
+  render(<RestockPage />);
+  await wait(100);
+  expect(needed().getByText('Vinyl tiles')).toBeInTheDocument();
+  rows.products = [product(108)];
+  await wait(10000);
+  expect(needed().queryByText('Vinyl tiles')).not.toBeInTheDocument();
+  expect(
+    needed().getByText('Nothing to restock right now.'),
+  ).toBeInTheDocument();
+});
+
+it('shows received goods apart from a payment that is still due', async () => {
+  rows.restock_orders = [
+    {
+      id: 'o1',
+      vendor_id: null,
+      vendor_name: null,
+      product_name: 'Vinyl tiles',
+      quantity: 100,
+      unit_cost: 100,
+      total_amount: 10000,
+      borrowed_from_acc2b: 0,
+      payment_status: 'pending',
+      created_at: new Date().toISOString(),
+    },
+  ];
+  render(<RestockPage />);
+  await wait(100);
+  const order = screen.getByText('₦10,000.00').closest('tr') as HTMLElement;
+  expect(within(order).getByText('Received')).toBeInTheDocument();
+  expect(within(order).getByText('Not paid yet')).toBeInTheDocument();
+});
+
+it('calls the same stock low in Inventory and updates it without a reload', async () => {
+  render(<InventoryPage />);
+  await wait(100);
+  expect(screen.getByText('8 · Low')).toBeInTheDocument();
+  rows.products = [product(108)];
+  await wait(10000);
+  expect(screen.getByText('108')).toBeInTheDocument();
+});

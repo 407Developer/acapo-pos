@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   PackagePlus,
@@ -12,6 +12,9 @@ import {
 import { twMerge } from 'tailwind-merge';
 import { apiFetch } from '@/lib/api-client';
 import { Button, PageSkeleton } from '@/components/Loading';
+import { LoadError, StaleNotice } from '@/components/LoadError';
+import { isLowStock, LOW_STOCK } from '@/lib/stock';
+import { useLiveData } from '@/lib/use-live-data';
 
 type Product = {
   id: string;
@@ -43,12 +46,7 @@ type RestockOrder = {
   new_sell_price: number | null;
   borrowed_from_acc2b: number;
   payment_status:
-    | 'pending'
-    | 'processing'
-    | 'paid'
-    | 'manual'
-    | 'failed'
-    | 'reversed';
+    'pending' | 'processing' | 'paid' | 'manual' | 'failed' | 'reversed';
   created_at: string;
 };
 
@@ -62,13 +60,19 @@ type StockMovement = {
   created_at: string;
 };
 
-const statusStyles: Record<RestockOrder['payment_status'], string> = {
-  pending: 'bg-yellow-100 text-yellow-800',
-  paid: 'bg-green-100 text-green-800',
-  manual: 'bg-blue-100 text-blue-800',
-  failed: 'bg-red-100 text-red-800',
-  processing: 'bg-blue-100 text-blue-800',
-  reversed: 'bg-orange-100 text-orange-800',
+const payments: Record<
+  RestockOrder['payment_status'],
+  { label: string; style: string }
+> = {
+  pending: { label: 'Not paid yet', style: 'bg-yellow-100 text-yellow-800' },
+  processing: { label: 'Payout processing', style: 'bg-blue-100 text-blue-800' },
+  paid: { label: 'Paid', style: 'bg-green-100 text-green-800' },
+  manual: { label: 'Paid manually', style: 'bg-green-100 text-green-800' },
+  failed: { label: 'Payout failed', style: 'bg-red-100 text-red-800' },
+  reversed: {
+    label: 'Payout returned',
+    style: 'bg-orange-100 text-orange-800',
+  },
 };
 
 const movementStyles: Record<StockMovement['movement_type'], string> = {
@@ -83,13 +87,43 @@ function money(n: number) {
   return `₦${n.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`;
 }
 
+const nothing = {
+  products: [] as Product[],
+  vendors: [] as Vendor[],
+  orders: [] as RestockOrder[],
+  movements: [] as StockMovement[],
+};
+
+async function loadRestock() {
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const [products, vendors, orders, movements] = await Promise.all([
+    supabase.from('products').select('*').throwOnError().order('name'),
+    supabase.from('vendors').select('*').throwOnError().order('name'),
+    supabase
+      .from('restock_orders')
+      .select('*')
+      .throwOnError()
+      .order('created_at', { ascending: false })
+      .limit(50),
+    supabase
+      .from('stock_movements')
+      .select('*')
+      .throwOnError()
+      .gte('created_at', since)
+      .order('created_at', { ascending: false })
+      .limit(500),
+  ]);
+  return {
+    products: products.data as Product[],
+    vendors: vendors.data as Vendor[],
+    orders: orders.data as RestockOrder[],
+    movements: movements.data as StockMovement[],
+  };
+}
+
 export default function RestockPage() {
-  const [pageLoading, setPageLoading] = useState(true);
-  const [pageError, setPageError] = useState('');
-  const [products, setProducts] = useState<Product[]>([]);
-  const [vendors, setVendors] = useState<Vendor[]>([]);
-  const [orders, setOrders] = useState<RestockOrder[]>([]);
-  const [movements, setMovements] = useState<StockMovement[]>([]);
+  const { data, error: loadError, refresh } = useLiveData(loadRestock);
+  const { products, vendors, orders, movements } = data ?? nothing;
 
   const [vendorId, setVendorId] = useState('');
   const [productId, setProductId] = useState('');
@@ -104,61 +138,6 @@ export default function RestockPage() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
-
-  const fetchData = useCallback(async () => {
-    try {
-      const since = new Date(
-        Date.now() - 30 * 24 * 60 * 60 * 1000,
-      ).toISOString();
-
-      const [
-        { data: prod },
-        { data: vend },
-        { data: orderRows },
-        { data: moveRows },
-      ] = await Promise.all([
-        supabase.from('products').select('*').throwOnError().order('name'),
-        supabase.from('vendors').select('*').throwOnError().order('name'),
-        supabase
-          .from('restock_orders')
-          .select('*')
-          .throwOnError()
-          .order('created_at', { ascending: false })
-          .limit(50),
-        supabase
-          .from('stock_movements')
-          .select('*')
-          .throwOnError()
-          .gte('created_at', since)
-          .order('created_at', { ascending: false })
-          .limit(500),
-      ]);
-
-      if (prod) setProducts(prod);
-      if (vend) setVendors(vend);
-      if (orderRows) setOrders(orderRows);
-      if (moveRows) setMovements(moveRows);
-    } catch (error) {
-      setPageError(
-        error instanceof Error
-          ? error.message
-          : String(
-              error && typeof error === 'object' && 'message' in error
-                ? error.message
-                : 'Could not load this page',
-            ),
-      );
-    } finally {
-      setPageLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    async function run() {
-      await fetchData();
-    }
-    run();
-  }, [fetchData]);
 
   const selectedProduct = products.find((p) => p.id === productId);
 
@@ -197,12 +176,11 @@ export default function RestockPage() {
 
   const suggestions = useMemo(() => {
     return products
+      .filter((p) => isLowStock(p.stock_quantity))
       .map((p) => ({
         product: p,
         sold: soldByProduct[p.id] || 0,
-        low: p.stock_quantity <= 10,
       }))
-      .filter((row) => row.sold > 0 || row.low)
       .sort((a, b) => b.sold - a.sold);
   }, [products, soldByProduct]);
 
@@ -245,7 +223,7 @@ export default function RestockPage() {
       setTotalAmount('');
       setNewSellPrice('');
       setNote('');
-      fetchData();
+      void refresh();
     }
     setLoading(false);
   }
@@ -275,7 +253,7 @@ export default function RestockPage() {
       setMessage({ type: 'error', text: 'Could not pay vendor' });
     }
     setPayingId(null);
-    fetchData();
+    void refresh();
   }
 
   async function handleManualPayment(order: RestockOrder) {
@@ -295,30 +273,18 @@ export default function RestockPage() {
       text: error?.message || 'Manual payment recorded.',
     });
     setPayingId(null);
-    void fetchData();
+    void refresh();
   }
 
-  if (pageLoading) return <PageSkeleton />;
-  if (pageError)
-    return (
-      <div className="p-6">
-        <p role="alert" className="text-red-700 mb-4">
-          {pageError}
-        </p>
-        <Button
-          className="border p-3 rounded-lg"
-          onClick={() => window.location.reload()}
-        >
-          Retry loading
-        </Button>
-      </div>
-    );
+  if (!data)
+    return loadError ? <LoadError message={loadError} /> : <PageSkeleton />;
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
         <PackagePlus className="w-6 h-6" />
         Restock
       </h1>
+      {loadError && <StaleNotice />}
 
       {message && (
         <div
@@ -340,7 +306,7 @@ export default function RestockPage() {
           Restock needed
         </h2>
         <p className="text-sm text-gray-500 mb-4">
-          Based on stock left and units sold in the last 30 days.
+          Products with {LOW_STOCK} or fewer left, best sellers first.
         </p>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[560px]">
@@ -361,18 +327,11 @@ export default function RestockPage() {
               </tr>
             </thead>
             <tbody>
-              {suggestions.map(({ product, sold, low }) => (
+              {suggestions.map(({ product, sold }) => (
                 <tr key={product.id} className="border-b border-gray-100">
                   <td className="py-2 px-3 font-medium">{product.name}</td>
                   <td className="py-2 px-3 text-right">
-                    <span
-                      className={twMerge(
-                        'px-2 py-0.5 rounded-full text-xs font-medium',
-                        low
-                          ? 'bg-red-100 text-red-800'
-                          : 'bg-green-100 text-green-800',
-                      )}
-                    >
+                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
                       {product.stock_quantity}
                     </span>
                   </td>
@@ -556,7 +515,7 @@ export default function RestockPage() {
             Restock history
           </h2>
         </div>
-        <table className="w-full min-w-[820px]">
+        <table className="w-full min-w-[900px]">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50">
               <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
@@ -576,6 +535,9 @@ export default function RestockPage() {
               </th>
               <th className="text-right py-3 px-4 font-semibold text-gray-600 text-sm">
                 Total
+              </th>
+              <th className="text-center py-3 px-4 font-semibold text-gray-600 text-sm">
+                Goods
               </th>
               <th className="text-center py-3 px-4 font-semibold text-gray-600 text-sm">
                 Payment
@@ -611,14 +573,19 @@ export default function RestockPage() {
                   <td className="py-3 px-4 text-right font-semibold">
                     {money(order.total_amount)}
                   </td>
+                  <td className="py-3 px-4 text-center">
+                    <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                      Received
+                    </span>
+                  </td>
                   <td className="py-3 px-4 text-center whitespace-nowrap">
                     <span
                       className={twMerge(
                         'px-2 py-1 rounded-full text-xs font-medium',
-                        statusStyles[order.payment_status],
+                        payments[order.payment_status].style,
                       )}
                     >
-                      {order.payment_status}
+                      {payments[order.payment_status].label}
                     </span>
                     {canPay && (
                       <Button
@@ -652,7 +619,7 @@ export default function RestockPage() {
             })}
             {orders.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-gray-500">
+                <td colSpan={8} className="py-8 text-center text-gray-500">
                   No restocks recorded yet.
                 </td>
               </tr>

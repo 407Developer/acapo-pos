@@ -1,7 +1,8 @@
 'use client';
-import { Button, PageSkeleton } from '@/components/Loading';
 
-import { useState, useEffect, useCallback } from 'react';
+import { PageSkeleton } from '@/components/Loading';
+import { LoadError, StaleNotice } from '@/components/LoadError';
+import { useLiveData } from '@/lib/use-live-data';
 import { supabase } from '@/lib/supabase';
 import {
   DollarSign,
@@ -26,129 +27,72 @@ type Transaction = {
   total: number;
 };
 
+async function loadDashboard() {
+  const localDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Lagos',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const start = new Date(`${localDate}T00:00:00+01:00`).toISOString();
+  const end = new Date(new Date(start).getTime() + 86400000).toISOString();
+  const [
+    { data: accounts },
+    { data: credits },
+    { data: txRows },
+    { data: totals },
+  ] = await Promise.all([
+    supabase.from('accounts').select('*').throwOnError().order('id'),
+    supabase
+      .from('credit_sales')
+      .select('total_amount,amount_paid')
+      .throwOnError()
+      .eq('status', 'outstanding'),
+    supabase
+      .from('transactions')
+      .select('*')
+      .throwOnError()
+      .order('created_at', { ascending: false })
+      .limit(5),
+    supabase
+      .rpc('get_report_summary', { p_from: start, p_to: end })
+      .throwOnError(),
+  ]);
+  const { data: itemRows } = await supabase
+    .from('transaction_items')
+    .select('*')
+    .throwOnError()
+    .in(
+      'transaction_id',
+      txRows.map((t) => t.id),
+    );
+
+  return {
+    accounts: accounts as Account[],
+    outstandingCredit: credits.reduce(
+      (sum, c) => sum + Number(c.total_amount) - Number(c.amount_paid),
+      0,
+    ),
+    recentTx: txRows.map((tx): Transaction => {
+      const items = itemRows.filter((item) => item.transaction_id === tx.id);
+      return {
+        id: tx.id,
+        customer_name: tx.customer_name,
+        created_at: tx.created_at,
+        items,
+        total: Number(
+          tx.amount_received ??
+            items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0),
+        ),
+      };
+    }),
+    todaySales: Number(totals?.revenue ?? 0),
+    todayCount: Number(totals?.transaction_count ?? 0),
+  };
+}
+
 export default function DashboardPage() {
-  const [pageLoading, setPageLoading] = useState(true);
-  const [pageError, setPageError] = useState('');
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [recentTx, setRecentTx] = useState<Transaction[]>([]);
-  const [todaySales, setTodaySales] = useState(0);
-  const [todayCount, setTodayCount] = useState(0);
-  const [outstandingCredit, setOutstandingCredit] = useState(0);
-
-  const fetchData = useCallback(async () => {
-    try {
-      const { data: accData } = await supabase
-        .from('accounts')
-        .select('*')
-        .throwOnError();
-      if (accData) setAccounts(accData);
-
-      const { data: creditRows } = await supabase
-        .from('credit_sales')
-        .select('total_amount,amount_paid')
-        .throwOnError()
-        .eq('status', 'outstanding');
-      if (creditRows) {
-        setOutstandingCredit(
-          creditRows.reduce(
-            (sum, c) => sum + Number(c.total_amount) - Number(c.amount_paid),
-            0,
-          ),
-        );
-      }
-
-      const { data: txRows } = await supabase
-        .from('transactions')
-        .select('*')
-        .throwOnError()
-        .order('created_at', { ascending: false })
-        .limit(5);
-
-      if (txRows) {
-        const txIds = txRows.map((t) => t.id);
-        const { data: itemRows } = await supabase
-          .from('transaction_items')
-          .select('*')
-          .throwOnError()
-          .in('transaction_id', txIds);
-
-        const itemsByTx: Record<
-          string,
-          { product_name: string; quantity: number; unit_price: number }[]
-        > = {};
-        if (itemRows) {
-          for (const item of itemRows) {
-            if (!itemsByTx[item.transaction_id])
-              itemsByTx[item.transaction_id] = [];
-            itemsByTx[item.transaction_id].push({
-              product_name: item.product_name,
-              quantity: item.quantity,
-              unit_price: item.unit_price,
-            });
-          }
-        }
-
-        const grouped = txRows.map((tx) => {
-          const items = itemsByTx[tx.id] || [];
-          const total = Number(
-            tx.amount_received ??
-              items.reduce((sum, i) => sum + i.unit_price * i.quantity, 0),
-          );
-          return {
-            id: tx.id,
-            customer_name: tx.customer_name,
-            created_at: tx.created_at,
-            items,
-            total,
-          };
-        });
-        setRecentTx(grouped);
-
-        const localDate = new Intl.DateTimeFormat('en-CA', {
-          timeZone: 'Africa/Lagos',
-          year: 'numeric',
-          month: '2-digit',
-          day: '2-digit',
-        }).format(new Date());
-        const start = new Date(`${localDate}T00:00:00+01:00`).toISOString();
-        const end = new Date(
-          new Date(start).getTime() + 86400000,
-        ).toISOString();
-        const { data: totals } = await supabase
-          .rpc('get_report_summary', { p_from: start, p_to: end })
-          .throwOnError();
-        if (totals) {
-          setTodaySales(Number(totals.revenue));
-          setTodayCount(Number(totals.transaction_count));
-        }
-      }
-    } catch (error) {
-      setPageError(
-        error instanceof Error
-          ? error.message
-          : String(
-              error && typeof error === 'object' && 'message' in error
-                ? error.message
-                : 'Could not load this page',
-            ),
-      );
-    } finally {
-      setPageLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function run() {
-      if (!cancelled) await fetchData();
-    }
-    run();
-    const interval = setInterval(run, 10000);
-    return () => {
-      cancelled = true;
-      clearInterval(interval);
-    };
-  }, [fetchData]);
+  const { data, error } = useLiveData(loadDashboard);
 
   const accountColors: Record<string, string> = {
     ACC_1: 'bg-blue-500',
@@ -164,24 +108,13 @@ export default function DashboardPage() {
     ACC_3: <AlertCircle className="w-5 h-5" />,
   };
 
-  if (pageLoading) return <PageSkeleton />;
-  if (pageError)
-    return (
-      <div className="p-6">
-        <p role="alert" className="text-red-700 mb-4">
-          {pageError}
-        </p>
-        <Button
-          className="border p-3 rounded-lg"
-          onClick={() => window.location.reload()}
-        >
-          Retry loading
-        </Button>
-      </div>
-    );
+  if (!data) return error ? <LoadError message={error} /> : <PageSkeleton />;
+  const { accounts, recentTx, todaySales, todayCount, outstandingCredit } =
+    data;
   return (
     <div className="p-6">
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Dashboard</h1>
+      {error && <StaleNotice />}
 
       {/* Account Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
