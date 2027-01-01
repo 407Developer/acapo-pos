@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       ).error;
 
     const refusal = await createOrganization();
-    if (refusal && /^[0-9A-Z]{5}$/.test(refusal.code)) {
+    if (refusal && /^(P0001|23\d{3})$/.test(refusal.code)) {
       const { error: undoError } = await db.auth.admin.deleteUser(data.user.id);
       if (undoError)
         console.error('Could not remove an unfinished account', undoError);

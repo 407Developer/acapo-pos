@@ -109,6 +109,15 @@ it('never removes the account while a lost request can still finish', async () =
   expect(mocks.deleteUser).not.toHaveBeenCalled();
 });
 
+it.each(['08007', '40003', '57014'])(
+  'asks again after error %s, because the organization may exist',
+  async (code) => {
+    mocks.rpc.mockResolvedValueOnce({ error: { code, message: 'unknown' } });
+    expect((await register()).status).toBe(200);
+    expect(mocks.deleteUser).not.toHaveBeenCalled();
+  },
+);
+
 it('keeps an account that already exists', async () => {
   mocks.createUser.mockResolvedValue({
     data: { user: null },
