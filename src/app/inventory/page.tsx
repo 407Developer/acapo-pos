@@ -1,10 +1,13 @@
 'use client';
-import { Button, PageSkeleton } from '@/components/Loading';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Package, Plus, Edit2, Trash2, X } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
+import { Button, PageSkeleton } from '@/components/Loading';
+import { LoadError, StaleNotice } from '@/components/LoadError';
+import { isLowStock } from '@/lib/stock';
+import { useLiveData } from '@/lib/use-live-data';
 
 type Product = {
   id: string;
@@ -16,10 +19,21 @@ type Product = {
   created_at: string;
 };
 
+async function loadProducts() {
+  const { data } = await supabase
+    .from('products')
+    .select('*')
+    .throwOnError()
+    .order('name');
+  return data as Product[];
+}
+
 export default function InventoryPage() {
-  const [pageLoading, setPageLoading] = useState(true);
-  const [pageError, setPageError] = useState('');
-  const [products, setProducts] = useState<Product[]>([]);
+  const {
+    data: products,
+    error: loadError,
+    refresh,
+  } = useLiveData(loadProducts);
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [name, setName] = useState('');
@@ -33,33 +47,6 @@ export default function InventoryPage() {
     type: 'success' | 'error';
     text: string;
   } | null>(null);
-
-  useEffect(() => {
-    fetchProducts();
-  }, []);
-
-  async function fetchProducts() {
-    try {
-      const { data } = await supabase
-        .from('products')
-        .select('*')
-        .throwOnError()
-        .order('name');
-      if (data) setProducts(data);
-    } catch (error) {
-      setPageError(
-        error instanceof Error
-          ? error.message
-          : String(
-              error && typeof error === 'object' && 'message' in error
-                ? error.message
-                : 'Could not load this page',
-            ),
-      );
-    } finally {
-      setPageLoading(false);
-    }
-  }
 
   function openForm(product?: Product) {
     if (product) {
@@ -122,7 +109,7 @@ export default function InventoryPage() {
     }
 
     setLoading(false);
-    fetchProducts();
+    void refresh();
   }
 
   async function handleDelete(id: string) {
@@ -131,7 +118,7 @@ export default function InventoryPage() {
     try {
       const { error } = await supabase.from('products').delete().eq('id', id);
       if (error) throw new Error(error.message);
-      await fetchProducts();
+      await refresh();
     } catch (error) {
       setMessage({
         type: 'error',
@@ -142,21 +129,8 @@ export default function InventoryPage() {
     }
   }
 
-  if (pageLoading) return <PageSkeleton />;
-  if (pageError)
-    return (
-      <div className="p-6">
-        <p role="alert" className="text-red-700 mb-4">
-          {pageError}
-        </p>
-        <Button
-          className="border p-3 rounded-lg"
-          onClick={() => window.location.reload()}
-        >
-          Retry loading
-        </Button>
-      </div>
-    );
+  if (!products)
+    return loadError ? <LoadError message={loadError} /> : <PageSkeleton />;
   return (
     <div className="p-6">
       <div className="flex items-center justify-between mb-6">
@@ -172,6 +146,7 @@ export default function InventoryPage() {
         </button>
       </div>
 
+      {loadError && <StaleNotice />}
       {message && (
         <div
           className={twMerge(
@@ -258,8 +233,8 @@ export default function InventoryPage() {
       )}
 
       {/* Product Table */}
-      <div className="bg-white rounded-xl shadow-md overflow-hidden">
-        <table className="w-full">
+      <div className="bg-white rounded-xl shadow-md overflow-x-auto">
+        <table className="w-full min-w-[640px]">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50">
               <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
@@ -301,13 +276,14 @@ export default function InventoryPage() {
                 <td className="py-3 px-4 text-right">
                   <span
                     className={twMerge(
-                      'px-2 py-1 rounded-full text-xs font-medium',
-                      product.stock_quantity < 5
+                      'whitespace-nowrap px-2 py-1 rounded-full text-xs font-medium',
+                      isLowStock(product.stock_quantity)
                         ? 'bg-red-100 text-red-800'
                         : 'bg-green-100 text-green-800',
                     )}
                   >
                     {product.stock_quantity}
+                    {isLowStock(product.stock_quantity) && ' · Low'}
                   </span>
                 </td>
                 <td className="py-3 px-4 text-center">
