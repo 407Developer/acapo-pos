@@ -142,7 +142,7 @@ export default function ReportsPage() {
             type="date"
             value={from}
             onChange={(e) => setFrom(e.target.value)}
-            className="block rounded-lg border p-3 bg-white"
+            className="block rounded-lg border p-3 bg-surface"
           />
         </label>
         <label>
@@ -153,10 +153,10 @@ export default function ReportsPage() {
             min={from || undefined}
             value={to}
             onChange={(e) => setTo(e.target.value)}
-            className="block rounded-lg border p-3 bg-white"
+            className="block rounded-lg border p-3 bg-surface"
           />
         </label>
-        <Button busy={busy} className="bg-blue-600 text-white rounded-lg p-3">
+        <Button busy={busy} className="bg-primary text-white rounded-lg p-3">
           Apply dates
         </Button>
       </form>
@@ -182,7 +182,7 @@ export default function ReportsPage() {
         {cards.map(([label, value]) => (
           <div
             key={label}
-            className="bg-white p-5 rounded-xl border border-slate-100"
+            className="bg-surface p-5 rounded-xl border border-slate-100"
           >
             <p className="text-sm text-slate-500">{label}</p>
             <p className="text-xl font-semibold mt-2 break-words">{value}</p>
@@ -191,7 +191,7 @@ export default function ReportsPage() {
       </div>
       {report && (
         <div className="grid lg:grid-cols-2 gap-6">
-          <section className="bg-white rounded-xl p-5">
+          <section className="bg-surface rounded-xl p-5">
             <h2 className="font-semibold mb-4">Monthly collected revenue</h2>
             {!report.monthly_revenue.length && <p>No sales in this period.</p>}
             {report.monthly_revenue.map((m) => (
@@ -204,7 +204,7 @@ export default function ReportsPage() {
               </div>
             ))}
           </section>
-          <section className="bg-white rounded-xl p-5">
+          <section className="bg-surface rounded-xl p-5">
             <h2 className="font-semibold mb-4">
               Top products by collected revenue
             </h2>

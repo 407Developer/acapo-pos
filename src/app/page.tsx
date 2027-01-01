@@ -119,7 +119,7 @@ export default function DashboardPage() {
       {/* Account Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
         {accounts.map((account) => (
-          <div key={account.id} className="bg-white rounded-xl shadow-md p-5">
+          <div key={account.id} className="bg-surface rounded-xl shadow-md p-5">
             <div className="flex items-center gap-3 mb-3">
               <div
                 className={twMerge(
@@ -148,17 +148,17 @@ export default function DashboardPage() {
 
       {/* Quick Stats */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <div className="bg-white rounded-xl shadow-md p-5">
+        <div className="bg-surface rounded-xl shadow-md p-5">
           <p className="text-sm text-gray-500 mb-1">Today&apos;s Sales</p>
           <p className="text-2xl font-bold text-gray-900">
             ₦{todaySales.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
           </p>
         </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
+        <div className="bg-surface rounded-xl shadow-md p-5">
           <p className="text-sm text-gray-500 mb-1">Transactions Today</p>
           <p className="text-2xl font-bold text-gray-900">{todayCount}</p>
         </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
+        <div className="bg-surface rounded-xl shadow-md p-5">
           <p className="text-sm text-gray-500 mb-1">Outstanding Credit</p>
           <p className="text-2xl font-bold text-yellow-600">
             ₦
@@ -167,7 +167,7 @@ export default function DashboardPage() {
             })}
           </p>
         </div>
-        <div className="bg-white rounded-xl shadow-md p-5">
+        <div className="bg-surface rounded-xl shadow-md p-5">
           <p className="text-sm text-gray-500 mb-1">Retained Profit (ACC_2B)</p>
           <p className="text-2xl font-bold text-purple-600">
             ₦
@@ -181,7 +181,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Recent Transactions */}
-      <div className="bg-white rounded-xl shadow-md p-5">
+      <div className="bg-surface rounded-xl shadow-md p-5">
         <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
           <History className="w-5 h-5" />
           Recent Transactions
