@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { table } from './helpers/table';
@@ -35,36 +42,64 @@ afterEach(() => {
 });
 beforeEach(() => {
   vi.useFakeTimers();
+  Element.prototype.scrollIntoView = vi.fn();
   rows = {
     organizations: [{ id: 'org1', online_payments: true }],
     products: [product(8)],
     vendors: [],
     restock_orders: [],
-    stock_movements: [
-      {
-        id: 'm1',
-        product_id: 'p1',
-        product_name: 'Vinyl tiles',
-        movement_type: 'sale',
-        quantity_change: -4,
-        unit_price: 150,
-        created_at: new Date().toISOString(),
-      },
-    ],
+    restock_needs: [],
+    stock_movements: [],
   };
   mocks.from.mockImplementation((name: string) => table(rows[name]));
 });
 
-it('takes a product off the needed list once it is restocked elsewhere', async () => {
+it('lists sold units that are not replaced yet, whatever the stock level', async () => {
+  rows.products = [product(500)];
+  rows.restock_needs = [{ product_id: 'p1', quantity: 1200 }];
   render(<RestockPage />);
   await wait(100);
-  expect(needed().getByText('Vinyl tiles')).toBeInTheDocument();
-  rows.products = [product(108)];
+  expect(needed().getByText('1,200')).toBeInTheDocument();
+  rows.products = [product(1500)];
+  rows.restock_needs = [{ product_id: 'p1', quantity: 200 }];
+  await wait(10000);
+  expect(needed().getByText('200')).toBeInTheDocument();
+  rows.products = [product(1700)];
+  rows.restock_needs = [];
   await wait(10000);
   expect(needed().queryByText('Vinyl tiles')).not.toBeInTheDocument();
   expect(
     needed().getByText('Nothing to restock right now.'),
   ).toBeInTheDocument();
+});
+
+it('puts the biggest need first and keeps low stock on the list', async () => {
+  rows.products = [
+    { ...product(3), id: 'low', name: 'Low grout' },
+    { ...product(90), id: 'few', name: 'Few sold' },
+    { ...product(90), id: 'many', name: 'Many sold' },
+    { ...product(90), id: 'none', name: 'None sold' },
+  ];
+  rows.restock_needs = [
+    { product_id: 'few', quantity: 2 },
+    { product_id: 'many', quantity: 40 },
+  ];
+  render(<RestockPage />);
+  await wait(100);
+  const listed = needed()
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => within(row).getAllByRole('cell')[0].textContent);
+  expect(listed).toEqual(['Many sold', 'Few sold', 'Low grout']);
+  expect(needed().getByText('3 · Low')).toBeInTheDocument();
+});
+
+it('fills the form with the units still to restock', async () => {
+  rows.restock_needs = [{ product_id: 'p1', quantity: 20 }];
+  render(<RestockPage />);
+  await wait(100);
+  fireEvent.click(needed().getByRole('button', { name: 'Restock' }));
+  expect(screen.getByDisplayValue('20')).toBeInTheDocument();
 });
 
 it('shows received goods apart from a payment that is still due', async () => {
