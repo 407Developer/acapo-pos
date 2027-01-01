@@ -6,9 +6,13 @@ import {
   cashier,
   creditSale,
   customer,
+  currentMigrations,
   db,
+  emptyDatabase,
   fails,
+  firstMigrations,
   manager,
+  migrationSql,
   product,
   scalar,
   setupDatabase,
@@ -120,6 +124,24 @@ describe('registration', () => {
     );
     expect(await scalar(attempt, [owner])).toBeTruthy();
   });
+});
+
+it('a new installation has no organization until somebody registers', async () => {
+  const fresh = await emptyDatabase();
+  for (const name of [...firstMigrations, ...currentMigrations])
+    await fresh.exec(migrationSql(name));
+  const count = async (table: string) =>
+    (await fresh.query(`SELECT count(*)::int AS n FROM ${table}`)).rows;
+  for (const table of ['organizations', 'accounts'])
+    expect(await count(table)).toEqual([{ n: 0 }]);
+  await fresh.query('INSERT INTO auth.users(id) VALUES($1)', [owner]);
+  await fresh.query(
+    "SELECT register_organization($1,'Ada Stores','Ada','hash')",
+    [owner],
+  );
+  expect(await count('organizations')).toEqual([{ n: 1 }]);
+  expect(await count('accounts')).toEqual([{ n: 4 }]);
+  await fresh.close();
 });
 
 describe('two organizations', () => {
@@ -237,6 +259,25 @@ describe('two organizations', () => {
     ).toBe(before);
   });
 
+  it('can use the same request keys and payment references', async () => {
+    const key = '00000000-0000-4000-8000-000000000201';
+    const sale = "SELECT process_checkout_cart($1::jsonb,'Walk-in',$2)";
+    const credit = 'SELECT record_credit_sale($1,$2,NULL,NULL,$3)';
+    const giveBack =
+      "SELECT record_credit_return((SELECT id FROM credit_sale_items WHERE credit_sale_id=$1),1,'Spoilt',true,NULL,$2)";
+    for (const user of [admin, owner]) {
+      await actAs(user);
+      const stock = await product();
+      const buyer = await customer('Chika');
+      await db.exec('SET LOCAL ROLE authenticated');
+      await db.query(sale, [...cart(stock), key]);
+      const sold = await scalar(credit, [...cart(stock, 2), buyer, key]);
+      await db.query("SELECT record_credit_payment($1,10,'same')", [sold]);
+      await db.query(giveBack, [sold, key]);
+      await db.exec('RESET ROLE');
+    }
+  });
+
   it('are kept apart when the server works for one of them', async () => {
     await actAsServer(org);
     await db.exec('SET LOCAL ROLE service_role');
@@ -289,6 +330,34 @@ describe('team roles', () => {
     await fails(update, [admin, 'admin', false], /one active admin/);
     await db.query(update, [manager, 'admin', true]);
     await db.query(update, [admin, 'cashier', true]);
+  });
+
+  it('let an admin leave when another active admin stays', async () => {
+    await asBrowser(admin);
+    await db.query(update, [manager, 'admin', true]);
+    await db.query(update, [admin, 'admin', false]);
+    expect(await scalar('SELECT app_role()')).toBeNull();
+    await actAs(manager);
+    await fails(update, [manager, 'admin', false], /one active admin/);
+  });
+
+  it('change only what the admin changed', async () => {
+    await asBrowser(admin);
+    await db.query(update, [cashier, 'cashier', false]);
+    await db.query(
+      "SELECT update_team_member(p_user_id=>$1,p_role=>'manager')",
+      [cashier],
+    );
+    const member = 'SELECT role,active FROM user_profiles WHERE id=$1';
+    expect((await db.query(member, [cashier])).rows).toEqual([
+      { role: 'manager', active: false },
+    ]);
+    await db.query('SELECT update_team_member(p_user_id=>$1,p_active=>true)', [
+      cashier,
+    ]);
+    expect((await db.query(member, [cashier])).rows).toEqual([
+      { role: 'manager', active: true },
+    ]);
   });
 
   it('leave somebody whose access is off with nothing', async () => {

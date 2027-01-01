@@ -11,8 +11,13 @@ ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAU
 
 DO $$ DECLARE first_org UUID; tab TEXT; BEGIN
   IF EXISTS(SELECT 1 FROM schema_migrations WHERE version='v8') THEN RETURN; END IF;
-  INSERT INTO organizations(name,receipt_footer,online_payments)
-    VALUES('Jobon Ltd','Quality Materials, Trusted Service',true) RETURNING id INTO first_org;
+  IF EXISTS(SELECT 1 FROM user_profiles) THEN
+    INSERT INTO organizations(name,receipt_footer,online_payments)
+      VALUES('Jobon Ltd','Quality Materials, Trusted Service',true) RETURNING id INTO first_org;
+  ELSE
+    DELETE FROM accounts WHERE balance=0;
+    DELETE FROM audit_trail;
+  END IF;
   FOREACH tab IN ARRAY ARRAY['products','accounts','ledger_entries','expenses','transactions','transaction_items',
     'user_profiles','approval_requests','credit_sales','credit_payments','credit_sale_items','credit_returns','customers',
     'vendors','restock_orders','stock_movements','sale_returns','audit_trail'] LOOP
@@ -25,6 +30,14 @@ DO $$ DECLARE first_org UUID; tab TEXT; BEGIN
   ALTER TABLE ledger_entries ADD CONSTRAINT ledger_entries_account_id_fkey
     FOREIGN KEY(organization_id,account_id) REFERENCES accounts(organization_id,id);
   ALTER TABLE products DROP CONSTRAINT products_sku_key, ADD CONSTRAINT products_sku_key UNIQUE(organization_id,sku);
+  ALTER TABLE transactions DROP CONSTRAINT transactions_checkout_key_key,
+    ADD CONSTRAINT transactions_checkout_key_key UNIQUE(organization_id,checkout_key);
+  ALTER TABLE credit_sales DROP CONSTRAINT credit_sales_sale_key_key,
+    ADD CONSTRAINT credit_sales_sale_key_key UNIQUE(organization_id,sale_key);
+  ALTER TABLE credit_returns DROP CONSTRAINT credit_returns_return_key_key,
+    ADD CONSTRAINT credit_returns_return_key_key UNIQUE(organization_id,return_key);
+  ALTER TABLE credit_payments DROP CONSTRAINT credit_payments_reference_key,
+    ADD CONSTRAINT credit_payments_reference_key UNIQUE(organization_id,reference);
   DROP INDEX customers_identity;
   CREATE UNIQUE INDEX customers_identity ON customers(organization_id,lower(name),coalesce(phone,''),coalesce(email,''));
 END $$;
@@ -81,15 +94,16 @@ END $$;
 REVOKE ALL ON FUNCTION register_organization(UUID,TEXT,TEXT,TEXT) FROM PUBLIC,anon,authenticated;
 GRANT EXECUTE ON FUNCTION register_organization(UUID,TEXT,TEXT,TEXT) TO service_role;
 
-CREATE OR REPLACE FUNCTION update_team_member(p_user_id UUID,p_role TEXT,p_active BOOLEAN) RETURNS VOID
+CREATE OR REPLACE FUNCTION update_team_member(p_user_id UUID,p_role TEXT DEFAULT NULL,p_active BOOLEAN DEFAULT NULL) RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN
   IF app_role() IS DISTINCT FROM 'admin' THEN RAISE EXCEPTION 'Only an admin can change the team' USING ERRCODE='42501'; END IF;
   PERFORM 1 FROM user_profiles WHERE role='admin' AND active ORDER BY id FOR UPDATE;
-  UPDATE user_profiles SET role=p_role,active=p_active WHERE id=p_user_id;
-  IF NOT FOUND THEN RAISE EXCEPTION 'Team member not found'; END IF;
-  IF NOT EXISTS(SELECT 1 FROM user_profiles WHERE role='admin' AND active) THEN
+  IF (p_role<>'admin' OR NOT p_active)
+    AND NOT EXISTS(SELECT 1 FROM user_profiles WHERE role='admin' AND active AND id<>p_user_id) THEN
     RAISE EXCEPTION 'Keep at least one active admin';
   END IF;
+  UPDATE user_profiles SET role=coalesce(p_role,role),active=coalesce(p_active,active) WHERE id=p_user_id;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Team member not found'; END IF;
 END $$;
 REVOKE ALL ON FUNCTION update_team_member(UUID,TEXT,BOOLEAN) FROM PUBLIC,anon,service_role;
 GRANT EXECUTE ON FUNCTION update_team_member(UUID,TEXT,BOOLEAN) TO authenticated;

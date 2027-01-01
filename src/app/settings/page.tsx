@@ -162,17 +162,17 @@ function TeamMember({
 }) {
   const [busy, setBusy] = useState(false);
 
-  async function update(role: string, active: boolean) {
+  async function update(change: { p_role: string } | { p_active: boolean }) {
     setBusy(true);
     const { error } = await supabase.rpc('update_team_member', {
       p_user_id: member.id,
-      p_role: role,
-      p_active: active,
+      ...change,
     });
     if (error) notify(error.message, true);
     else {
       notify(`${member.full_name} updated`);
       await refresh();
+      organizationChanged();
     }
     setBusy(false);
   }
@@ -195,7 +195,7 @@ function TeamMember({
             aria-label={`Role of ${member.full_name}`}
             value={member.role}
             disabled={busy}
-            onChange={(e) => update(e.target.value, member.active)}
+            onChange={(e) => update({ p_role: e.target.value })}
             className={twMerge(fieldClass, 'mt-0 w-auto')}
           >
             {roleOptions}
@@ -211,7 +211,7 @@ function TeamMember({
                   `Turn off access for ${member.full_name}? They will not be able to use the app until you turn it on again.`,
                 )
               )
-                update(member.role, !member.active);
+                update({ p_active: !member.active });
             }}
             className={twMerge(
               'min-h-11 border rounded-lg px-3 text-sm font-medium',

@@ -47,7 +47,11 @@ beforeEach(() => {
       if (!refusal)
         rows.user_profiles = rows.user_profiles.map((row) =>
           row.id === change.p_user_id
-            ? { ...row, role: change.p_role, active: change.p_active }
+            ? {
+                ...row,
+                ...(change.p_role ? { role: change.p_role } : {}),
+                ...('p_active' in change ? { active: change.p_active } : {}),
+              }
             : row,
         );
       return { data: null, error: refusal };
@@ -72,6 +76,27 @@ it('lets an admin change a role and turn access off and on', async () => {
       screen.getByRole('button', { name: 'Turn on access for Bola' }),
     ).toBeEnabled(),
   );
+});
+
+it('sends only the change the admin made', async () => {
+  render(<SettingsPage />);
+  fireEvent.change(await screen.findByLabelText('Role of Bola'), {
+    target: { value: 'manager' },
+  });
+  expect(mocks.rpc).toHaveBeenLastCalledWith('update_team_member', {
+    p_user_id: 'u2',
+    p_role: 'manager',
+  });
+  const turnOff = await screen.findByRole('button', {
+    name: 'Turn off access for Bola',
+  });
+  await waitFor(() => expect(turnOff).toBeEnabled());
+  fireEvent.click(turnOff);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('update_team_member', {
+    p_user_id: 'u2',
+    p_active: false,
+  });
+  expect(await screen.findByText('Access is off')).toBeInTheDocument();
 });
 
 it('keeps the old role on screen when the change is refused', async () => {
