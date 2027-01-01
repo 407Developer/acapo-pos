@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
+  signIn: vi.fn(),
+  signOut: vi.fn(),
   tasks: [] as (() => unknown)[],
 }));
 vi.mock('next/server', () => ({
@@ -9,40 +11,67 @@ vi.mock('next/server', () => ({
 }));
 vi.mock('@/lib/server-auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/server-auth')>()),
-  serviceClient: () => ({ rpc: mocks.rpc }),
+  serviceClient: () => ({
+    rpc: mocks.rpc,
+    auth: { signInWithPassword: mocks.signIn, signOut: mocks.signOut },
+  }),
 }));
 import { POST } from '@/app/api/login-failed/route';
 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.tasks.length = 0;
+  mocks.rpc.mockResolvedValue({ error: null });
+  mocks.signIn.mockResolvedValue({ error: { code: 'invalid_credentials' } });
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
 
-const report = (body: string) =>
-  POST(new Request('http://shop.test', { method: 'POST', body }));
-
-it('records the reported email', async () => {
-  mocks.rpc.mockResolvedValue({ error: null });
-  const response = await report('{"email":"ada@shop.ng"}');
-  for (const task of mocks.tasks) await task();
+const attempt = { email: 'ada@shop.ng', password: 'secret-guess' };
+async function report(body: string) {
+  const response = await POST(
+    new Request('http://shop.test', { method: 'POST', body }),
+  );
   expect(response.status).toBe(204);
+  expect(mocks.signIn).not.toHaveBeenCalled();
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  for (const task of mocks.tasks) await task();
+}
+
+it('records a password that the sign-in service refuses', async () => {
+  await report(JSON.stringify(attempt));
+  expect(mocks.signIn).toHaveBeenCalledWith(attempt);
   expect(mocks.rpc).toHaveBeenCalledWith('record_failed_login', {
     p_email: 'ada@shop.ng',
   });
 });
 
-it('gives the same answer before the database does, whatever happens there', async () => {
-  mocks.rpc.mockResolvedValue({ error: { message: 'audit write failed' } });
-  const response = await report('{"email":"ada@shop.ng"}');
-  expect(response.status).toBe(204);
+it('records nothing for a password that is right', async () => {
+  mocks.signIn.mockResolvedValue({ error: null });
+  await report(JSON.stringify(attempt));
   expect(mocks.rpc).not.toHaveBeenCalled();
-  for (const task of mocks.tasks) await task();
-  expect(console.error).toHaveBeenCalledOnce();
+  expect(mocks.signOut).toHaveBeenCalledWith({ scope: 'local' });
 });
 
-it('accepts a broken report without an error', async () => {
-  mocks.rpc.mockResolvedValue({ error: null });
-  expect((await report('not json')).status).toBe(204);
+it('records nothing when the password could not be checked', async () => {
+  mocks.signIn.mockResolvedValue({
+    error: { code: 'over_request_rate_limit' },
+  });
+  await report(JSON.stringify(attempt));
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
+it.each(['not json', '{"email":"ada@shop.ng"}', '{"password":"x"}'])(
+  'records nothing without an email and a password: %s',
+  async (body) => {
+    await report(body);
+    expect(mocks.signIn).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  },
+);
+
+it('answers the same when the record cannot be written', async () => {
+  mocks.rpc.mockResolvedValue({ error: { message: 'audit write failed' } });
+  await report(JSON.stringify(attempt));
+  expect(console.error).toHaveBeenCalledOnce();
 });

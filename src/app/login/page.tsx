@@ -28,22 +28,14 @@ export default function LoginPage() {
       if (authError.code === 'invalid_credentials')
         fetch('/api/login-failed', {
           method: 'POST',
-          body: JSON.stringify({ email }),
+          body: JSON.stringify({ email, password }),
         }).catch(() => {});
       setError(authError.message);
       setLoading(false);
       return;
     }
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('id')
-      .eq('id', user?.id || '')
-      .maybeSingle();
-    router.push(profile ? '/' : '/signup');
+    router.push('/');
     router.refresh();
   }
 
@@ -52,7 +44,7 @@ export default function LoginPage() {
       <div className="w-full max-w-md">
         <div className="bg-surface rounded-2xl shadow-lg p-8">
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-bold text-gray-900">Jobon Ltd</h1>
+            <h1 className="text-3xl font-bold text-gray-900">Acapo POS</h1>
             <p className="text-gray-500 mt-2">POS Financial Controls</p>
           </div>
 
@@ -73,7 +65,7 @@ export default function LoginPage() {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@jobon.ng"
+                  placeholder="you@example.com"
                   required
                   className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
@@ -114,12 +106,12 @@ export default function LoginPage() {
             Forgot password?
           </Link>
           <p className="text-center text-sm text-gray-500 mt-6">
-            Setting up the first admin?{' '}
+            New to Acapo POS?{' '}
             <Link
               href="/signup"
               className="text-blue-600 font-medium hover:underline"
             >
-              Initial setup
+              Register your organization
             </Link>
           </p>
         </div>

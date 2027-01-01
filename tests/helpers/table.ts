@@ -29,6 +29,7 @@ export function table(rows: Row[]) {
       result = result.slice(0, count);
       return query;
     },
+    maybeSingle: async () => ({ data: result[0] ?? null, error: null }),
     then: (resolve: (value: unknown) => void) =>
       resolve({ data: result, error: null }),
   };

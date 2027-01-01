@@ -1,15 +1,16 @@
 import {
   ApiError,
   errorResponse,
+  requireOnlinePayments,
   requireStaff,
   verifyManagerPin,
 } from '@/lib/server-auth';
 import {
   createTransferRecipient,
-  initiateTransfer,
   resolveAccount,
   verifyTransfer,
 } from '@/lib/paystack';
+import { sendPayout, settlePayout } from '@/lib/payout';
 export const runtime = 'nodejs';
 export async function POST(request: Request) {
   try {
@@ -21,25 +22,23 @@ export async function POST(request: Request) {
       .from('approval_requests')
       .select('*')
       .eq('id', id)
+      .eq('organization_id', profile.organization_id)
       .single();
     if (!row) throw new ApiError('Request not found', 404);
     if (check_status) {
       if (row.payment_status !== 'processing' || !row.paystack_reference)
         throw new ApiError('No transfer awaiting confirmation');
-      const tx = await verifyTransfer(row.paystack_reference);
-      if (tx.reference !== row.paystack_reference || tx.currency !== 'NGN')
-        throw new ApiError('Transfer verification mismatch');
-      const { error } = await db.rpc('reconcile_payout', {
-        p_reference: tx.reference,
-        p_status: tx.status,
-        p_amount: tx.amount / 100,
-      });
-      if (error) throw error;
-      return Response.json({ status: tx.status });
+      const { status } = await settlePayout(
+        db,
+        row.paystack_reference,
+        await verifyTransfer(row.paystack_reference),
+      );
+      return Response.json({ status });
     }
     await verifyManagerPin(db, user.id, profile.pin_hash, pin);
     let recipient: string | undefined;
     if (approve && payout) {
+      await requireOnlinePayments(db, profile.organization_id);
       if (!row.account_number || !row.bank_code)
         throw new ApiError('Payee bank details required');
       const account = await resolveAccount(row.account_number, row.bank_code);
@@ -61,18 +60,12 @@ export async function POST(request: Request) {
     });
     if (error) throw new Error(error.message);
     if (approve && payout && recipient) {
-      const tx = await initiateTransfer({
-        amountKobo: Math.round(Number(row.amount) * 100),
-        recipient,
+      await sendPayout(db, {
         reference,
+        amount: Number(row.amount),
+        recipient,
         reason: row.description,
       });
-      const { error: reconcileError } = await db.rpc('reconcile_payout', {
-        p_reference: reference,
-        p_status: tx.status,
-        p_amount: Number(row.amount),
-      });
-      if (reconcileError) throw new Error(reconcileError.message);
     }
     return Response.json({ success: true });
   } catch (error) {

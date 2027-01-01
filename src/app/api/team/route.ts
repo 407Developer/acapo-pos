@@ -27,14 +27,13 @@ export async function POST(request: Request) {
     });
     if (error || !data.user)
       throw new ApiError(error?.message || 'Could not create user');
-    const { error: profileError } = await db
-      .from('user_profiles')
-      .insert({
-        id: data.user.id,
-        full_name: full_name.trim(),
-        role,
-        pin_hash: await bcrypt.hash(pin, 12),
-      });
+    const { error: profileError } = await db.from('user_profiles').insert({
+      id: data.user.id,
+      organization_id: profile.organization_id,
+      full_name: full_name.trim(),
+      role,
+      pin_hash: await bcrypt.hash(pin, 12),
+    });
     if (profileError) {
       await db.auth.admin.deleteUser(data.user.id);
       throw new Error(profileError.message);

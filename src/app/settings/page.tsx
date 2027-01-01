@@ -1,267 +1,343 @@
 'use client';
-import { Button, PageSkeleton } from '@/components/Loading';
 
-import { useState, useEffect, useCallback } from 'react';
-import { supabase } from '@/lib/supabase';
-import { apiFetch } from '@/lib/api-client';
-import { Settings, UserPlus, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+import { Settings, UserPlus } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
+import { Field, fieldClass } from '@/components/Field';
+import { LoadError, StaleNotice } from '@/components/LoadError';
+import { Button, PageSkeleton } from '@/components/Loading';
+import { apiFetch } from '@/lib/api-client';
+import { supabase } from '@/lib/supabase';
+import { useLiveData } from '@/lib/use-live-data';
+import { organizationChanged, useOrganization } from '@/lib/use-organization';
+import { useRole } from '@/lib/use-role';
 
-type UserProfile = {
+type Member = {
   id: string;
   full_name: string;
   role: string;
+  active: boolean;
   created_at: string;
 };
+type Notify = (message: string, failed?: boolean) => void;
+
+const roles = { cashier: 'Cashier', manager: 'Manager', admin: 'Admin' };
+const roleOptions = Object.entries(roles).map(([value, label]) => (
+  <option key={value} value={value}>
+    {label}
+  </option>
+));
+const primaryButton =
+  'min-h-11 bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover disabled:opacity-50';
+
+async function loadTeam() {
+  const { data } = await supabase
+    .from('user_profiles')
+    .select('id,full_name,role,active,created_at')
+    .order('created_at')
+    .throwOnError();
+  return data as Member[];
+}
 
 export default function SettingsPage() {
-  const [pageLoading, setPageLoading] = useState(true);
-  const [pageError, setPageError] = useState('');
-  const [users, setUsers] = useState<UserProfile[]>([]);
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [role, setRole] = useState('cashier');
-  const [pin, setPin] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
+  const { data: team, error, refresh } = useLiveData(loadTeam);
+  const organization = useOrganization();
+  const { role } = useRole();
+  const isAdmin = role === 'admin';
+  const [message, setMessage] = useState({ text: '', failed: false });
+  const notify: Notify = (text, failed = false) => setMessage({ text, failed });
 
-  const fetchUsers = useCallback(async () => {
-    try {
-      const { data } = await supabase
-        .from('user_profiles')
-        .select('id,full_name,role,created_at')
-        .throwOnError()
-        .order('created_at');
-      if (data) setUsers(data);
-    } catch (error) {
-      setPageError(
-        error instanceof Error
-          ? error.message
-          : String(
-              error && typeof error === 'object' && 'message' in error
-                ? error.message
-                : 'Could not load this page',
-            ),
-      );
-    } finally {
-      setPageLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    async function run() {
-      await fetchUsers();
-    }
-    run();
-  }, [fetchUsers]);
-
-  async function handleCreateUser() {
-    if (!fullName || !email || !password) {
-      setMessage({
-        type: 'error',
-        text: 'Name, email, and password are required',
-      });
-      return;
-    }
-    if (pin.length !== 4 || !/^\d{4}$/.test(pin)) {
-      setMessage({ type: 'error', text: 'PIN must be exactly 4 digits' });
-      return;
-    }
-
-    setLoading(true);
-    setMessage(null);
-
-    try {
-      const res = await apiFetch('/api/team', {
-        method: 'POST',
-        body: JSON.stringify({
-          email,
-          password,
-          full_name: fullName,
-          role,
-          pin,
-        }),
-      });
-      const result = await res.json();
-      if (!res.ok) throw new Error(result.error);
-      setMessage({
-        type: 'success',
-        text: `User ${email} created successfully`,
-      });
-    } catch (error) {
-      setMessage({
-        type: 'error',
-        text: error instanceof Error ? error.message : 'Could not create user',
-      });
-      setLoading(false);
-      return;
-    }
-
-    setFullName('');
-    setEmail('');
-    setPassword('');
-    setPin('');
-    setRole('cashier');
-    setLoading(false);
-    fetchUsers();
-  }
-
-  if (pageLoading) return <PageSkeleton />;
-  if (pageError)
-    return (
-      <div className="p-6">
-        <p role="alert" className="text-red-700 mb-4">
-          {pageError}
-        </p>
-        <Button
-          className="border p-3 rounded-lg"
-          onClick={() => window.location.reload()}
-        >
-          Retry loading
-        </Button>
-      </div>
-    );
+  if (!team) return error ? <LoadError message={error} /> : <PageSkeleton />;
   return (
-    <div className="p-6">
-      <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2">
+    <div className="p-4 sm:p-6 max-w-2xl space-y-6">
+      <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
         <Settings className="w-6 h-6" />
         Settings
       </h1>
-
-      {message && (
-        <div
+      {error && <StaleNotice />}
+      {message.text && (
+        <p
+          role={message.failed ? 'alert' : 'status'}
           className={twMerge(
-            'mb-4 p-3 rounded-lg text-sm',
-            message.type === 'success'
-              ? 'bg-green-100 text-green-800'
-              : 'bg-red-100 text-red-800',
+            'sticky top-16 lg:top-4 z-10 p-3 rounded-lg text-sm',
+            message.failed
+              ? 'bg-red-100 text-red-800'
+              : 'bg-green-100 text-green-800',
           )}
         >
           {message.text}
-        </div>
+        </p>
       )}
-
-      {/* Add User */}
-      <div className="bg-surface rounded-xl shadow-md p-6 mb-6 max-w-2xl">
-        <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
-          <UserPlus className="w-5 h-5" />
-          Add Team Member
+      {isAdmin && organization && (
+        <OrganizationForm organization={organization} notify={notify} />
+      )}
+      <section className="bg-surface rounded-xl shadow-md">
+        <h2 className="px-5 py-4 border-b border-gray-200 text-lg font-semibold text-gray-900">
+          Team members
         </h2>
-        <div className="space-y-3">
-          <input
-            type="text"
-            placeholder="Full Name"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <input
-            type="email"
-            placeholder="Email (for login)"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <input
-            type="password"
-            placeholder="Password (min. 8 characters)"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <div className="grid grid-cols-2 gap-3">
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="cashier">Cashier</option>
-              <option value="manager">Manager</option>
-              <option value="admin">Admin</option>
-            </select>
-            <div className="relative">
-              <ShieldCheck className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                placeholder="4-digit PIN"
-                value={pin}
-                onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-                className="w-full pl-10 pr-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 tracking-widest"
-              />
-            </div>
-          </div>
-          <Button
-            busy={loading}
-            onClick={handleCreateUser}
-            disabled={loading}
-            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover disabled:opacity-50"
+        <ul className="divide-y divide-gray-100">
+          {team.map((member) => (
+            <TeamMember
+              key={member.id}
+              member={member}
+              editable={isAdmin}
+              notify={notify}
+              refresh={refresh}
+            />
+          ))}
+        </ul>
+      </section>
+      {isAdmin && <AddMember notify={notify} refresh={refresh} />}
+    </div>
+  );
+}
+
+function OrganizationForm({
+  organization,
+  notify,
+}: {
+  organization: { id: string; name: string; receipt_footer: string };
+  notify: Notify;
+}) {
+  const [name, setName] = useState(organization.name);
+  const [footer, setFooter] = useState(organization.receipt_footer);
+  const [busy, setBusy] = useState(false);
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    const { error } = await supabase
+      .from('organizations')
+      .update({ name: name.trim(), receipt_footer: footer.trim() })
+      .eq('id', organization.id)
+      .select('id')
+      .single();
+    setBusy(false);
+    if (error) return notify(error.message, true);
+    notify('Organization details saved');
+    organizationChanged();
+  }
+
+  return (
+    <form
+      onSubmit={save}
+      className="bg-surface rounded-xl shadow-md p-5 space-y-4"
+    >
+      <h2 className="text-lg font-semibold text-gray-900">Organization</h2>
+      <Field
+        label="Organization name"
+        required
+        maxLength={80}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <Field
+        label="Message at the bottom of receipts"
+        maxLength={200}
+        value={footer}
+        onChange={(e) => setFooter(e.target.value)}
+      />
+      <Button
+        busy={busy}
+        type="submit"
+        disabled={busy || !name.trim()}
+        className={primaryButton}
+      >
+        Save details
+      </Button>
+    </form>
+  );
+}
+
+function TeamMember({
+  member,
+  editable,
+  notify,
+  refresh,
+}: {
+  member: Member;
+  editable: boolean;
+  notify: Notify;
+  refresh: () => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+
+  async function update(change: { p_role: string } | { p_active: boolean }) {
+    setBusy(true);
+    const { error } = await supabase.rpc('update_team_member', {
+      p_user_id: member.id,
+      ...change,
+    });
+    if (error) notify(error.message, true);
+    else {
+      notify(`${member.full_name} updated`);
+      await refresh();
+      organizationChanged();
+    }
+    setBusy(false);
+  }
+
+  return (
+    <li className="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0">
+        <p className="font-medium text-gray-900 break-words">
+          {member.full_name}
+        </p>
+        <p className="text-sm text-gray-500">
+          {member.active
+            ? `Joined ${new Date(member.created_at).toLocaleDateString()}`
+            : 'Access is off'}
+        </p>
+      </div>
+      {editable ? (
+        <div className="flex items-center gap-2">
+          <select
+            aria-label={`Role of ${member.full_name}`}
+            value={member.role}
+            disabled={busy}
+            onChange={(e) => update({ p_role: e.target.value })}
+            className={twMerge(fieldClass, 'mt-0 w-auto')}
           >
-            {loading ? 'Creating...' : 'Create User'}
+            {roleOptions}
+          </select>
+          <Button
+            busy={busy}
+            disabled={busy}
+            aria-label={`Turn ${member.active ? 'off' : 'on'} access for ${member.full_name}`}
+            onClick={() => {
+              if (
+                !member.active ||
+                confirm(
+                  `Turn off access for ${member.full_name}? They will not be able to use the app until you turn it on again.`,
+                )
+              )
+                update({ p_active: !member.active });
+            }}
+            className={twMerge(
+              'min-h-11 border rounded-lg px-3 text-sm font-medium',
+              member.active
+                ? 'border-red-200 text-red-700'
+                : 'border-gray-300 text-gray-700',
+            )}
+          >
+            {member.active ? 'Turn off' : 'Turn on'}
           </Button>
         </div>
-      </div>
+      ) : (
+        <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+          {roles[member.role as keyof typeof roles]}
+        </span>
+      )}
+    </li>
+  );
+}
 
-      {/* User List */}
-      <div className="bg-surface rounded-xl shadow-md overflow-hidden">
-        <div className="px-5 py-4 border-b border-gray-200">
-          <h2 className="text-lg font-semibold text-gray-900">Team Members</h2>
-        </div>
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-gray-200 bg-gray-50">
-              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
-                Name
-              </th>
-              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
-                Role
-              </th>
-              <th className="text-left py-3 px-4 font-semibold text-gray-600 text-sm">
-                Joined
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((user) => (
-              <tr
-                key={user.id}
-                className="border-b border-gray-100 hover:bg-gray-50"
-              >
-                <td className="py-3 px-4 font-medium">{user.full_name}</td>
-                <td className="py-3 px-4">
-                  <span
-                    className={twMerge(
-                      'px-2 py-1 rounded-full text-xs font-medium',
-                      user.role === 'admin'
-                        ? 'bg-purple-100 text-purple-800'
-                        : user.role === 'manager'
-                          ? 'bg-blue-100 text-blue-800'
-                          : 'bg-gray-100 text-gray-800',
-                    )}
-                  >
-                    {user.role}
-                  </span>
-                </td>
-                <td className="py-3 px-4 text-gray-500 text-sm">
-                  {new Date(user.created_at).toLocaleDateString()}
-                </td>
-              </tr>
-            ))}
-            {users.length === 0 && (
-              <tr>
-                <td colSpan={3} className="py-8 text-center text-gray-500">
-                  No team members yet
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+const nobody = {
+  full_name: '',
+  email: '',
+  password: '',
+  role: 'cashier',
+  pin: '',
+};
+
+function AddMember({
+  notify,
+  refresh,
+}: {
+  notify: Notify;
+  refresh: () => Promise<void>;
+}) {
+  const [member, setMember] = useState(nobody);
+  const [busy, setBusy] = useState(false);
+  const set = (change: Partial<typeof nobody>) =>
+    setMember({ ...member, ...change });
+
+  async function create(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const response = await apiFetch('/api/team', {
+        method: 'POST',
+        body: JSON.stringify(member),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      notify(`${member.full_name} can now sign in with ${member.email}`);
+      setMember(nobody);
+      await refresh();
+    } catch (cause) {
+      notify(
+        cause instanceof Error ? cause.message : 'Could not create user',
+        true,
+      );
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form
+      onSubmit={create}
+      className="bg-surface rounded-xl shadow-md p-5 space-y-4"
+    >
+      <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
+        <UserPlus className="w-5 h-5" />
+        Add a team member
+      </h2>
+      <Field
+        label="Full name"
+        required
+        autoComplete="off"
+        value={member.full_name}
+        onChange={(e) => set({ full_name: e.target.value })}
+      />
+      <Field
+        label="Email for sign-in"
+        type="email"
+        required
+        autoComplete="off"
+        value={member.email}
+        onChange={(e) => set({ email: e.target.value })}
+      />
+      <Field
+        label="Password (at least 8 characters)"
+        type="password"
+        required
+        minLength={8}
+        autoComplete="new-password"
+        value={member.password}
+        onChange={(e) => set({ password: e.target.value })}
+      />
+      <div className="grid grid-cols-2 gap-3">
+        <label className="block text-sm font-medium text-gray-700">
+          Role
+          <select
+            value={member.role}
+            onChange={(e) => set({ role: e.target.value })}
+            className={fieldClass}
+          >
+            {roleOptions}
+          </select>
+        </label>
+        <Field
+          label="4-digit PIN"
+          type="password"
+          inputMode="numeric"
+          required
+          pattern="[0-9]{4}"
+          maxLength={4}
+          autoComplete="off"
+          value={member.pin}
+          onChange={(e) => set({ pin: e.target.value.replace(/\D/g, '') })}
+        />
       </div>
-    </div>
+      <Button
+        busy={busy}
+        type="submit"
+        disabled={busy}
+        className={primaryButton}
+      >
+        Add team member
+      </Button>
+    </form>
   );
 }

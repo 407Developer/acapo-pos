@@ -2,6 +2,7 @@
 
 import jsPDF from 'jspdf';
 import { formatNaira } from './format';
+import { supabase } from './supabase';
 
 type ReceiptItem = {
   product_name: string;
@@ -33,7 +34,10 @@ async function addFont(doc: jsPDF, style: 'normal' | 'bold', file: string) {
   doc.addFont(file, 'NotoSans', style);
 }
 
-export async function generateReceipt(data: ReceiptData) {
+export async function generateReceipt(
+  data: ReceiptData,
+  organization: { name: string; receipt_footer: string },
+) {
   const doc = new jsPDF();
   await Promise.all([
     addFont(doc, 'normal', 'noto-sans-regular.ttf'),
@@ -62,7 +66,12 @@ export async function generateReceipt(data: ReceiptData) {
 
   doc.setFont('NotoSans', 'bold');
   doc.setFontSize(20);
-  doc.text('JOBON LTD', center, y, { align: 'center' });
+  const heading = doc.splitTextToSize(
+    organization.name.normalize().toUpperCase(),
+    right - left,
+  );
+  doc.text(heading, center, y, { align: 'center' });
+  y += (heading.length - 1) * 8;
   doc.setFontSize(12);
   doc.text(data.title, center, y + 8, { align: 'center' });
   doc.setFontSize(9);
@@ -97,7 +106,16 @@ export async function generateReceipt(data: ReceiptData) {
     y += name.length * 5 + 3;
   }
 
-  room(data.summary.length * 7 + 22);
+  doc.setFontSize(8);
+  const footer = doc.splitTextToSize(
+    [organization.name, organization.receipt_footer]
+      .filter(Boolean)
+      .join(' — ')
+      .normalize(),
+    right - left,
+  );
+  doc.setFontSize(9);
+  room(data.summary.length * 7 + 18 + footer.length * 4);
   doc.line(left, y - 2, right, y - 2);
   y += 5;
   data.summary.forEach(([label, amount], index) => {
@@ -113,14 +131,17 @@ export async function generateReceipt(data: ReceiptData) {
   doc.setFont('NotoSans', 'normal');
   doc.setFontSize(8);
   doc.text('Thank you for your business!', center, y + 8, { align: 'center' });
-  doc.text('Jobon Ltd — Quality Materials, Trusted Service', center, y + 13, {
-    align: 'center',
-  });
+  doc.text(footer, center, y + 13, { align: 'center' });
 
   return doc;
 }
 
 export async function downloadReceipt(data: ReceiptData) {
-  const doc = await generateReceipt(data);
+  const { data: organization, error } = await supabase
+    .from('organizations')
+    .select('name,receipt_footer')
+    .single();
+  if (error) throw new Error('Could not load your organization');
+  const doc = await generateReceipt(data, organization);
   doc.save(`${data.title.toLowerCase()}-${data.id.slice(0, 8)}.pdf`);
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  actAsServer,
   admin,
   cashier,
   creditSale,
@@ -206,7 +207,7 @@ describe('v2 migration and accounting', () => {
     const order = await scalar('SELECT record_restock(NULL,$1,2,150,100)', [
       id,
     ]);
-    await db.exec('SET LOCAL "request.jwt.claim.role"=\'service_role\'');
+    await actAsServer();
     const ref = await scalar('SELECT pay_restock($1,false)', [order]);
     await db.query("SELECT reconcile_payout($1,'failed',150)", [ref]);
     await db.query("SELECT reconcile_payout($1,'failed',150)", [ref]);
@@ -315,7 +316,7 @@ describe('v2 migration and accounting', () => {
     expect(
       Number(await scalar("SELECT balance FROM accounts WHERE id='ACC_3'")),
     ).toBe(10000);
-    await db.exec('SET LOCAL "request.jwt.claim.role"=\'service_role\'');
+    await actAsServer();
     await db.query('SELECT resolve_approval($1,$2,true,false)', [
       request,
       admin,

@@ -27,6 +27,7 @@ import {
 } from '@/lib/format';
 import { searchFilter } from '@/lib/search';
 import { supabase } from '@/lib/supabase';
+import { useOrganization } from '@/lib/use-organization';
 import { useRole } from '@/lib/use-role';
 import {
   balance,
@@ -105,6 +106,7 @@ export default function CreditPage() {
 function CreditSales() {
   const customerId = useSearchParams().get('customer');
   const { isManager } = useRole();
+  const organization = useOrganization();
   const [filter, setFilter] = useState<Filter>('all');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
@@ -472,19 +474,21 @@ function CreditSales() {
                         >
                           <CheckCircle className="w-4 h-4" /> Record payment
                         </Button>
-                        <Button
-                          busy={
-                            linkBusyId === sale.id ||
-                            opening === `email ${sale.id}`
-                          }
-                          onClick={() => createPaymentLink(sale)}
-                          className={twMerge(
-                            actionClass,
-                            'text-blue-700 bg-blue-50 hover:bg-blue-100',
-                          )}
-                        >
-                          <Link2 className="w-4 h-4" /> Payment link
-                        </Button>
+                        {organization?.online_payments && (
+                          <Button
+                            busy={
+                              linkBusyId === sale.id ||
+                              opening === `email ${sale.id}`
+                            }
+                            onClick={() => createPaymentLink(sale)}
+                            className={twMerge(
+                              actionClass,
+                              'text-blue-700 bg-blue-50 hover:bg-blue-100',
+                            )}
+                          >
+                            <Link2 className="w-4 h-4" /> Payment link
+                          </Button>
+                        )}
                       </>
                     ) : (
                       <Button

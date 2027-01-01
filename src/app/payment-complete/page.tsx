@@ -7,7 +7,7 @@ import {
 } from '@/lib/paystack';
 
 export const metadata: Metadata = {
-  title: 'Payment status — Jobon Ltd',
+  title: 'Payment status',
   robots: { index: false },
 };
 
@@ -54,7 +54,6 @@ export default async function PaymentCompletePage({
   return (
     <main className="min-h-dvh bg-gray-50 p-4 flex items-center justify-center">
       <div className="bg-surface rounded-xl shadow-md p-6 w-full max-w-md text-center space-y-3">
-        <p className="text-sm font-medium text-gray-500">Jobon Ltd</p>
         <h1 className="text-2xl font-bold text-gray-900">{heading}</h1>
         <p className="text-gray-700">{text}</p>
         {reference && (

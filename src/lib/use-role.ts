@@ -2,21 +2,25 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { ORGANIZATION_CHANGED } from './use-organization';
 
-export function useRole(signedIn = true) {
+export function useRole(viewer: string | boolean = true) {
   const [role, setRole] = useState<string | null>(null);
   useEffect(() => {
-    if (!signedIn) return;
-    let active = true;
+    if (!viewer) return;
+    let latest = 0;
     async function load() {
-      const { data } = await supabase.rpc('app_role');
-      if (active) setRole(data);
+      const request = ++latest;
+      const { data, error } = await supabase.rpc('app_role');
+      if (request === latest && !error) setRole(data);
     }
     load();
+    window.addEventListener(ORGANIZATION_CHANGED, load);
     return () => {
-      active = false;
+      latest++;
+      window.removeEventListener(ORGANIZATION_CHANGED, load);
       setRole(null);
     };
-  }, [signedIn]);
+  }, [viewer]);
   return { role, isManager: role === 'admin' || role === 'manager' };
 }

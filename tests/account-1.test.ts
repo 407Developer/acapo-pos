@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import {
+  actAsServer,
   admin,
   db,
   product,
@@ -7,8 +8,6 @@ import {
   scalar,
   setupDatabase,
 } from './helpers/database';
-
-const asServer = 'SET LOCAL "request.jwt.claim.role"=\'service_role\'';
 
 setupDatabase(`
   INSERT INTO ledger_entries(account_id,type,amount,description,created_at) VALUES
@@ -70,7 +69,7 @@ it('takes earlier payments out of Account 1 once', async () => {
       description: 'Correction: Restock payment',
     },
   ]);
-  await db.exec(asServer);
+  await actAsServer();
   await rerunCurrentMigrations();
   expect(await balances()).toEqual(afterCorrection);
 });
@@ -108,7 +107,7 @@ it('lowers Account 1 by the full restock, and gives it back when the payout fail
     await product(),
   ]);
   const before = await balances();
-  await db.exec(asServer);
+  await actAsServer();
   const ref = await scalar('SELECT pay_restock($1,false)', [order]);
   expect(await balances()).toEqual({
     ACC_1: before.ACC_1 - 150,
@@ -135,7 +134,7 @@ it('lowers Account 1 by the full expense, and gives it back when the payout is r
     [request],
   );
   const before = await balances();
-  await db.exec(asServer);
+  await actAsServer();
   const ref = await scalar('SELECT resolve_approval($1,$2,true,true)', [
     request,
     admin,

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { apiFetch } from '@/lib/api-client';
+import { useOrganization } from '@/lib/use-organization';
 import PinVerify from '@/components/PinVerify';
 import { Button, PageSkeleton } from '@/components/Loading';
 import { CheckCircle } from 'lucide-react';
@@ -21,6 +22,7 @@ type Approval = {
   approved_by: string | null;
 };
 export default function ApprovalsPage() {
+  const organization = useOrganization();
   const [requests, setRequests] = useState<Approval[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -144,7 +146,7 @@ export default function ApprovalsPage() {
               <div className="flex flex-wrap items-start gap-2">
                 {r.status === 'pending' && (
                   <>
-                    {r.account_name && (
+                    {organization?.online_payments && r.account_name && (
                       <Button
                         onClick={() =>
                           setDecision({ id: r.id, approve: true, payout: true })

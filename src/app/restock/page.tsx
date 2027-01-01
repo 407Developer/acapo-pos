@@ -15,6 +15,7 @@ import { Button, PageSkeleton } from '@/components/Loading';
 import { LoadError, StaleNotice } from '@/components/LoadError';
 import { isLowStock, LOW_STOCK } from '@/lib/stock';
 import { useLiveData } from '@/lib/use-live-data';
+import { useOrganization } from '@/lib/use-organization';
 
 type Product = {
   id: string;
@@ -65,7 +66,10 @@ const payments: Record<
   { label: string; style: string }
 > = {
   pending: { label: 'Not paid yet', style: 'bg-yellow-100 text-yellow-800' },
-  processing: { label: 'Payout processing', style: 'bg-blue-100 text-blue-800' },
+  processing: {
+    label: 'Payout processing',
+    style: 'bg-blue-100 text-blue-800',
+  },
   paid: { label: 'Paid', style: 'bg-green-100 text-green-800' },
   manual: { label: 'Paid manually', style: 'bg-green-100 text-green-800' },
   failed: { label: 'Payout failed', style: 'bg-red-100 text-red-800' },
@@ -122,6 +126,7 @@ async function loadRestock() {
 }
 
 export default function RestockPage() {
+  const organization = useOrganization();
   const { data, error: loadError, refresh } = useLiveData(loadRestock);
   const { products, vendors, orders, movements } = data ?? nothing;
 
@@ -547,6 +552,7 @@ export default function RestockPage() {
           <tbody>
             {orders.map((order) => {
               const canPay =
+                organization?.online_payments &&
                 !['paid', 'manual', 'failed', 'reversed'].includes(
                   order.payment_status,
                 ) &&

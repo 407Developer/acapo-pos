@@ -1,4 +1,4 @@
-# Acapo — Jobon Ltd POS
+# Acapo POS
 
 A mobile-first Next.js accounting POS with inventory, credit collections, protected ledger allocations, restocking, approvals, returns, reports, and an audit trail.
 
@@ -30,13 +30,15 @@ For a fresh Supabase database, run these files in SQL Editor in this order:
 9. `supabase-migration-v5.sql`
 10. `supabase-migration-v6.sql`
 11. `supabase-migration-v7.sql`
+12. `supabase-migration-v8.sql`
 
 Existing installations need only the files after the last one they applied; `SELECT version FROM schema_migrations` lists them from v2 on. Read [the v2 guide](docs/migration-v2.md) before applying v2 to existing data. Apply a migration before you deploy the app version that needs it. If you rerun v2, rerun every later file after it, in order. Migration files are committed for operator review; the app does not run them on startup.
 
-Set `BOOTSTRAP_ADMIN_EMAIL` to the owner's email for the first profile, visit `/signup`, and confirm the email if Supabase requires it. Return to `/signup` to finish name/PIN setup. The server only allows that configured email to create the first admin. Remove the variable afterward. Existing teams create members through Settings, using the authenticated server API. Disable public email signup in Supabase once initial setup is complete. Team creation uses the admin API and continues to work.
+Visit `/signup` to register an organization. This creates the organization, its four empty accounts, and its first admin, who signs in at once. No email proof is asked, and at most 20 organizations can register in one hour. The server makes every account, so you can turn off public email signup in Supabase.
 
 ## Workflows
 
+- **Organizations and roles:** every record belongs to one organization, and the database refuses reads and writes across organizations. An admin renames the organization, sets the receipt footer, adds team members, changes their role, and turns their access off or on in Settings. Each organization always keeps one active admin. Managers approve payments and returns; cashiers sell and record payments. The app has one Paystack key, so online payments work only for an organization with `online_payments` turned on in the `organizations` table. Other organizations confirm payments by hand.
 - **Mobile navigation:** Dashboard, Checkout, Inventory, and Credit are in the bottom bar. More opens all pages. Desktop uses the sidebar. Controls have 44px minimum touch targets, and tables scroll within their cards.
 - **Checkout:** add several products to a cart. One atomic `process_checkout_cart` call checks stock, captures prices/costs, creates one receipt, and allocates funds. An unchanged cart retains its idempotency key when a request fails. Receipts use the exact returned transaction ID.
 - **Customers:** each customer has one record with contact details, an optional credit limit, and the total they owe. The page searches by name, phone, or email and can list only customers who owe money. Any staff member can add or correct a customer; only managers/admins can change the limit. A sale that would pass the limit is refused for everyone until a manager/admin raises it.
@@ -46,7 +48,7 @@ Set `BOOTSTRAP_ADMIN_EMAIL` to the owner's email for the first profile, visit `/
 - **Returns:** managers/admins select a POS sale item and quantity, record a reason, and choose whether units return to stock. The original price/cost allocations are reversed. Customer refunds are paid manually. Credit goods are returned from the credit sale itself: the value first lowers what the customer owes, and only money already paid above the new total is refunded. Goods from sales that were settled before migration v2 are returned on the Returns page.
 - **Stock adjustments:** add/remove whole units with a reason. A reduction cannot exceed stock. Existing inventory edits change product details/prices; physical quantity changes use the adjustment page.
 - **Reports:** date-filtered collected revenue, original costs, gross profit, credit receipts, bad debt, restock payments, refunds, stock movements, and top products. Current inventory, reserves, and outstanding balances include all dates. Dates use Lagos time. Legacy estimated and unknown costs are disclosed.
-- **Audit:** database triggers record inserts, updates, and deletions, including RPC and webhook writes. The audit page is for managers and admins only. It shows each action once in plain words with its related changes, filters by date, staff and activity, and exports the matching events as CSV. It also lists sign-ins, wrong passwords, wrong PINs, and PIN blocks. Wrong passwords are reported by the login page before anyone is signed in, so treat them as a hint and not as proof. Only staff emails are listed, at most five times per person in 15 minutes; attempts made directly against Supabase are not listed. PIN hashes and full bank account numbers are omitted from audit payloads. The browser cannot write or delete audit records.
+- **Audit:** database triggers record inserts, updates, and deletions, including RPC and webhook writes. The audit page is for managers and admins only. It shows each action once in plain words with its related changes, filters by date, staff and activity, and exports the matching events as CSV. It also lists sign-ins, wrong passwords, wrong PINs, and PIN blocks. The server tries a refused sign-in once more before it records a wrong password, so a made-up report is not listed. Only staff emails are listed, at most five times per person in 15 minutes; attempts made directly against Supabase are not listed. PIN hashes and full bank account numbers are omitted from audit payloads. The browser cannot write or delete audit records.
 - **Password recovery:** `/forgot-password` sends a Supabase reset email; `/reset-password` validates the session and saves the new password. Configure the redirect URLs described in the deployment guide.
 
 ## Verification

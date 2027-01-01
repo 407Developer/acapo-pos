@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
-import { requireStaff, errorResponse } from '@/lib/server-auth';
+import {
+  requireOnlinePayments,
+  requireStaff,
+  errorResponse,
+} from '@/lib/server-auth';
 import {
   paystackConfigured,
   createCustomer,
@@ -10,7 +14,8 @@ export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   try {
-    await requireStaff(request, true);
+    const { db, profile } = await requireStaff(request, true);
+    await requireOnlinePayments(db, profile.organization_id);
   } catch (error) {
     return errorResponse(error);
   }

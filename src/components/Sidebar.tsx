@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { verifyBrowserSession } from '@/lib/session';
+import { useOrganization } from '@/lib/use-organization';
 import { useRole } from '@/lib/use-role';
 import { twMerge } from 'tailwind-merge';
 import { Button, PageSkeleton } from '@/components/Loading';
@@ -61,10 +62,13 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [checking, setChecking] = useState(true);
   const [authed, setAuthed] = useState(false);
+  const [userId, setUserId] = useState('');
   const [authError, setAuthError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const { isManager } = useRole(authed);
+  const viewer = authed && (userId || true);
+  const { isManager } = useRole(viewer);
+  const organization = useOrganization(viewer);
   const pages = navItems.filter((item) => item.href !== '/audit' || isManager);
 
   const isPublic = publicPaths.some((p) => pathname.startsWith(p));
@@ -104,7 +108,8 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      if (!session) {
+      if (session) setUserId(session.user.id);
+      else {
         setAuthed(false);
         router.replace('/login');
       }
@@ -155,12 +160,32 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     );
   }
 
+  if (organization === null) {
+    return (
+      <div className="p-6">
+        <p role="alert" className="mb-4">
+          Your account is not active in any organization. Ask your admin to turn
+          it on.
+        </p>
+        <Button
+          busy={loggingOut}
+          className="border rounded-lg px-4 py-3"
+          onClick={handleLogout}
+        >
+          Sign out
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex flex-col w-64 bg-surface border-r border-gray-200 fixed h-full">
         <div className="p-6 border-b border-gray-200">
-          <h1 className="text-xl font-bold text-gray-900">Jobon Ltd</h1>
+          <h1 className="text-xl font-bold text-gray-900 break-words">
+            {organization?.name}
+          </h1>
           <p className="text-xs text-gray-500 mt-1">Financial Controls</p>
         </div>
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
@@ -199,7 +224,9 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Header */}
       <div className="lg:hidden fixed top-0 left-0 right-0 bg-surface border-b border-gray-200 z-50 px-4 py-3 flex items-center justify-between">
-        <h1 className="text-lg font-bold text-gray-900">Jobon Ltd</h1>
+        <h1 className="text-lg font-bold text-gray-900 truncate">
+          {organization?.name}
+        </h1>
         <button
           aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
           aria-expanded={mobileOpen}
@@ -263,7 +290,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className="flex-1 min-w-0 lg:ml-64 pb-24 lg:pb-0">
         <div className="lg:hidden h-14" />
-        {children}
+        <Fragment key={userId}>{children}</Fragment>
       </main>
       <nav
         aria-label="Mobile navigation"
