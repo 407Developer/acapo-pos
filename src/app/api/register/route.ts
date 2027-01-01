@@ -37,7 +37,14 @@ export async function POST(request: Request) {
       p_pin_hash: await bcrypt.hash(pin, 12),
     });
     if (registerError) {
-      const { error: undoError } = await db.auth.admin.deleteUser(data.user.id);
+      const { data: profile, error: profileError } = await db
+        .from('user_profiles')
+        .select('id')
+        .eq('id', data.user.id)
+        .maybeSingle();
+      if (profile) return Response.json({ success: true });
+      const undoError =
+        profileError || (await db.auth.admin.deleteUser(data.user.id)).error;
       if (undoError)
         console.error('Could not remove an unfinished account', undoError);
       throw new ApiError(registerError.message);

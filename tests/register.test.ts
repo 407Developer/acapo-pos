@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   createUser: vi.fn(),
   deleteUser: vi.fn(),
   rpc: vi.fn(),
+  profile: vi.fn(),
 }));
 vi.mock('@/lib/server-auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/server-auth')>()),
@@ -12,6 +13,9 @@ vi.mock('@/lib/server-auth', async (importOriginal) => ({
       admin: { createUser: mocks.createUser, deleteUser: mocks.deleteUser },
     },
     rpc: mocks.rpc,
+    from: () => ({
+      select: () => ({ eq: () => ({ maybeSingle: mocks.profile }) }),
+    }),
   }),
 }));
 import { POST } from '@/app/api/register/route';
@@ -39,6 +43,7 @@ beforeEach(() => {
   });
   mocks.deleteUser.mockResolvedValue({ error: null });
   mocks.rpc.mockResolvedValue({ error: null });
+  mocks.profile.mockResolvedValue({ data: null, error: null });
 });
 
 it('creates the account and its organization without storing the plain PIN', async () => {
@@ -71,6 +76,24 @@ it('removes the account when the organization cannot be created', async () => {
   expect(response.status).toBe(400);
   expect((await response.json()).error).toContain('Too many');
   expect(mocks.deleteUser).toHaveBeenCalledWith('u1');
+});
+
+it('keeps the account when only the answer of the database was lost', async () => {
+  mocks.rpc.mockResolvedValue({ error: { message: 'fetch failed' } });
+  mocks.profile.mockResolvedValue({ data: { id: 'u1' }, error: null });
+  expect((await register()).status).toBe(200);
+  expect(mocks.deleteUser).not.toHaveBeenCalled();
+});
+
+it('keeps the account when it cannot tell if the organization exists', async () => {
+  vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+  mocks.rpc.mockResolvedValue({ error: { message: 'fetch failed' } });
+  mocks.profile.mockResolvedValue({
+    data: null,
+    error: { message: 'fetch failed' },
+  });
+  expect((await register()).status).toBe(400);
+  expect(mocks.deleteUser).not.toHaveBeenCalled();
 });
 
 it('keeps an account that already exists', async () => {
