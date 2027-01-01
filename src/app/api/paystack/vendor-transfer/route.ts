@@ -1,9 +1,9 @@
 import {
   createTransferRecipient,
-  initiateTransfer,
   verifyTransfer,
   resolveAccount,
 } from '@/lib/paystack';
+import { sendPayout, settlePayout } from '@/lib/payout';
 import { ApiError, errorResponse, requireStaff } from '@/lib/server-auth';
 export const runtime = 'nodejs';
 
@@ -20,18 +20,11 @@ export async function POST(request: Request) {
     // A processing request is reconciled using its original reference; never send
     // another transfer after an uncertain network response.
     if (order.payment_status === 'processing') {
-      const transfer = await verifyTransfer(order.paystack_reference);
-      if (
-        transfer.currency !== 'NGN' ||
-        transfer.reference !== order.paystack_reference
-      )
-        throw new ApiError('Transfer verification mismatch');
-      const { error: reconcileError } = await db.rpc('reconcile_payout', {
-        p_reference: transfer.reference,
-        p_status: transfer.status,
-        p_amount: transfer.amount / 100,
-      });
-      if (reconcileError) throw reconcileError;
+      const transfer = await settlePayout(
+        db,
+        order.paystack_reference,
+        await verifyTransfer(order.paystack_reference),
+      );
       return Response.json({ transfer });
     }
     if (!['pending', 'failed', 'reversed'].includes(order.payment_status))
@@ -63,22 +56,12 @@ export async function POST(request: Request) {
       { p_order_id: order.id, p_manual: false },
     );
     if (reserveError) throw reserveError;
-    // Keep reservations on API/network errors. The webhook or status check will
-    // determine the outcome without risking a second payout.
-    const transfer = await initiateTransfer({
-      amountKobo: Math.round(Number(order.total_amount) * 100),
-      recipient: recipient.recipient_code,
+    const transfer = await sendPayout(db, {
       reference,
+      amount: Number(order.total_amount),
+      recipient: recipient.recipient_code,
       reason: `Restock: ${order.product_name}`,
     });
-    if (['success', 'failed', 'reversed'].includes(transfer.status)) {
-      const { error: reconcileError } = await db.rpc('reconcile_payout', {
-        p_reference: reference,
-        p_status: transfer.status,
-        p_amount: Number(order.total_amount),
-      });
-      if (reconcileError) throw reconcileError;
-    }
     return Response.json({ transfer });
   } catch (error) {
     return errorResponse(error);

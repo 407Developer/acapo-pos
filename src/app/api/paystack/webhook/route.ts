@@ -5,6 +5,7 @@ import {
   verifyTransaction,
   verifyTransfer,
 } from '@/lib/paystack';
+import { settlePayout } from '@/lib/payout';
 import { serviceClient, errorResponse } from '@/lib/server-auth';
 export const runtime = 'nodejs';
 export async function POST(request: Request) {
@@ -50,18 +51,7 @@ export async function POST(request: Request) {
         event.event,
       )
     ) {
-      const verified = await verifyTransfer(reference);
-      if (verified.currency !== 'NGN' || verified.reference !== reference)
-        return Response.json(
-          { error: 'Transfer verification mismatch' },
-          { status: 400 },
-        );
-      const { error } = await db.rpc('reconcile_payout', {
-        p_reference: reference,
-        p_status: verified.status,
-        p_amount: verified.amount / 100,
-      });
-      if (error) throw new Error(error.message);
+      await settlePayout(db, reference, await verifyTransfer(reference));
     }
     return Response.json({ received: true });
   } catch (error) {

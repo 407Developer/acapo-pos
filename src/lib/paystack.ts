@@ -8,6 +8,8 @@ export function paystackConfigured(): boolean {
 
 type Json = Record<string, unknown>;
 
+export class PaystackRefusal extends Error {}
+
 async function paystackFetch<T = Json>(
   path: string,
   init?: { method?: string; body?: Json },
@@ -31,8 +33,12 @@ async function paystackFetch<T = Json>(
     data: T;
   };
   if (!res.ok || !json.status) {
-    throw new Error(json.message || `Paystack request failed (${res.status})`);
+    const message = json.message || `Paystack request failed (${res.status})`;
+    throw res.status >= 400 && res.status < 500 && res.status !== 408
+      ? new PaystackRefusal(message)
+      : new Error(message);
   }
+  if (!json.data) throw new Error('Paystack sent an empty answer');
   return json.data;
 }
 
