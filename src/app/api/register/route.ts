@@ -30,24 +30,34 @@ export async function POST(request: Request) {
     });
     if (error || !data.user)
       throw new ApiError(error?.message || 'Could not create your account');
-    const { error: registerError } = await db.rpc('register_organization', {
-      p_user_id: data.user.id,
-      p_name: organization,
-      p_full_name: full_name,
-      p_pin_hash: await bcrypt.hash(pin, 12),
-    });
-    if (registerError) {
-      const { data: profile, error: profileError } = await db
+    const pinHash = await bcrypt.hash(pin, 12);
+    const createOrganization = async () =>
+      (
+        await db.rpc('register_organization', {
+          p_user_id: data.user.id,
+          p_name: organization,
+          p_full_name: full_name,
+          p_pin_hash: pinHash,
+        })
+      ).error;
+
+    const refusal = await createOrganization();
+    if (refusal && /^[0-9A-Z]{5}$/.test(refusal.code)) {
+      const { error: undoError } = await db.auth.admin.deleteUser(data.user.id);
+      if (undoError)
+        console.error('Could not remove an unfinished account', undoError);
+      throw new ApiError(refusal.message);
+    }
+    if (refusal && (await createOrganization())) {
+      const { data: profile } = await db
         .from('user_profiles')
         .select('id')
         .eq('id', data.user.id)
         .maybeSingle();
-      if (profile) return Response.json({ success: true });
-      const undoError =
-        profileError || (await db.auth.admin.deleteUser(data.user.id)).error;
-      if (undoError)
-        console.error('Could not remove an unfinished account', undoError);
-      throw new ApiError(registerError.message);
+      if (!profile)
+        throw new ApiError(
+          'We could not confirm your registration. Try to sign in with this email in a few minutes.',
+        );
     }
     return Response.json({ success: true });
   } catch (error) {

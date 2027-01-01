@@ -68,9 +68,9 @@ it.each([
   expect(mocks.createUser).not.toHaveBeenCalled();
 });
 
-it('removes the account when the organization cannot be created', async () => {
+it('removes the account when the database refuses the organization', async () => {
   mocks.rpc.mockResolvedValue({
-    error: { message: 'Too many new organizations right now.' },
+    error: { code: 'P0001', message: 'Too many new organizations right now.' },
   });
   const response = await register();
   expect(response.status).toBe(400);
@@ -78,21 +78,34 @@ it('removes the account when the organization cannot be created', async () => {
   expect(mocks.deleteUser).toHaveBeenCalledWith('u1');
 });
 
-it('keeps the account when only the answer of the database was lost', async () => {
-  mocks.rpc.mockResolvedValue({ error: { message: 'fetch failed' } });
+it('asks the database again when its answer was lost', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    error: { code: '', message: 'fetch failed' },
+  });
+  expect((await register()).status).toBe(200);
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+});
+
+it('succeeds when the lost answer was a success', async () => {
+  mocks.rpc
+    .mockResolvedValueOnce({ error: { code: '', message: 'fetch failed' } })
+    .mockResolvedValueOnce({
+      error: { code: 'P0001', message: 'This account already belongs' },
+    });
   mocks.profile.mockResolvedValue({ data: { id: 'u1' }, error: null });
   expect((await register()).status).toBe(200);
   expect(mocks.deleteUser).not.toHaveBeenCalled();
 });
 
-it('keeps the account when it cannot tell if the organization exists', async () => {
-  vi.spyOn(console, 'error').mockImplementationOnce(() => {});
-  mocks.rpc.mockResolvedValue({ error: { message: 'fetch failed' } });
-  mocks.profile.mockResolvedValue({
-    data: null,
-    error: { message: 'fetch failed' },
-  });
-  expect((await register()).status).toBe(400);
+it('never removes the account while a lost request can still finish', async () => {
+  mocks.rpc
+    .mockResolvedValueOnce({ error: { code: '', message: 'fetch failed' } })
+    .mockResolvedValueOnce({
+      error: { code: '57014', message: 'canceling statement' },
+    });
+  const response = await register();
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toContain('Try to sign in');
   expect(mocks.deleteUser).not.toHaveBeenCalled();
 });
 
