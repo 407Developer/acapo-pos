@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { supabase } from '@/lib/supabase';
 import {
   PackagePlus,
@@ -13,7 +13,7 @@ import { twMerge } from 'tailwind-merge';
 import { apiFetch } from '@/lib/api-client';
 import { Button, PageSkeleton } from '@/components/Loading';
 import { LoadError, StaleNotice } from '@/components/LoadError';
-import { isLowStock, LOW_STOCK } from '@/lib/stock';
+import { isLowStock } from '@/lib/stock';
 import { useLiveData } from '@/lib/use-live-data';
 import { useOrganization } from '@/lib/use-organization';
 
@@ -50,6 +50,8 @@ type RestockOrder = {
     'pending' | 'processing' | 'paid' | 'manual' | 'failed' | 'reversed';
   created_at: string;
 };
+
+type RestockNeed = { product_id: string; quantity: number };
 
 type StockMovement = {
   id: string;
@@ -96,11 +98,12 @@ const nothing = {
   vendors: [] as Vendor[],
   orders: [] as RestockOrder[],
   movements: [] as StockMovement[],
+  needs: [] as RestockNeed[],
 };
 
 async function loadRestock() {
   const since = new Date(new Date().setHours(-30 * 24, 0, 0, 0)).toISOString();
-  const [products, vendors, orders, movements] = await Promise.all([
+  const [products, vendors, orders, movements, needs] = await Promise.all([
     supabase.from('products').select('*').throwOnError().order('name'),
     supabase.from('vendors').select('*').throwOnError().order('name'),
     supabase
@@ -116,20 +119,22 @@ async function loadRestock() {
       .gte('created_at', since)
       .setHeader('saved-as', 'recent-stock-movements')
       .order('created_at', { ascending: false })
-      .limit(500),
+      .limit(50),
+    supabase.from('restock_needs').select('*').throwOnError(),
   ]);
   return {
     products: products.data as Product[],
     vendors: vendors.data as Vendor[],
     orders: orders.data as RestockOrder[],
     movements: movements.data as StockMovement[],
+    needs: needs.data as RestockNeed[],
   };
 }
 
 export default function RestockPage() {
   const organization = useOrganization();
   const { data, error: loadError, refresh } = useLiveData(loadRestock);
-  const { products, vendors, orders, movements } = data ?? nothing;
+  const { products, vendors, orders, movements, needs } = data ?? nothing;
 
   const [vendorId, setVendorId] = useState('');
   const [productId, setProductId] = useState('');
@@ -137,6 +142,7 @@ export default function RestockPage() {
   const [totalAmount, setTotalAmount] = useState('');
   const [newSellPrice, setNewSellPrice] = useState('');
   const [note, setNote] = useState('');
+  const form = useRef<HTMLDivElement>(null);
 
   const [loading, setLoading] = useState(false);
   const [payingId, setPayingId] = useState<string | null>(null);
@@ -166,34 +172,27 @@ export default function RestockPage() {
   const proposedMargin =
     proposedSell > 0 ? ((proposedSell - unitCost) / proposedSell) * 100 : 0;
 
-  const soldByProduct = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const m of movements) {
-      if (
-        (m.movement_type === 'sale' || m.movement_type === 'credit_sale') &&
-        m.product_id
-      ) {
-        map[m.product_id] =
-          (map[m.product_id] || 0) + Math.abs(m.quantity_change);
-      }
-    }
-    return map;
-  }, [movements]);
-
   const suggestions = useMemo(() => {
+    const needed = new Map(needs.map((n) => [n.product_id, n.quantity]));
     return products
-      .filter((p) => isLowStock(p.stock_quantity))
-      .map((p) => ({
-        product: p,
-        sold: soldByProduct[p.id] || 0,
-      }))
-      .sort((a, b) => b.sold - a.sold);
-  }, [products, soldByProduct]);
+      .map((product) => ({ product, toRestock: needed.get(product.id) ?? 0 }))
+      .filter(
+        ({ product, toRestock }) =>
+          toRestock > 0 || isLowStock(product.stock_quantity),
+      )
+      .sort((a, b) => b.toRestock - a.toRestock);
+  }, [products, needs]);
 
   function pickProduct(id: string) {
     setProductId(id);
     const p = products.find((pr) => pr.id === id);
     if (p) setNewSellPrice(String(p.sell_price));
+  }
+
+  function startRestock(id: string, toRestock: number) {
+    pickProduct(id);
+    setQuantity(String(toRestock || 1));
+    form.current?.scrollIntoView({ behavior: 'smooth' });
   }
 
   async function handleRestock() {
@@ -306,46 +305,59 @@ export default function RestockPage() {
       )}
 
       {/* Restock needed */}
-      <div className="bg-surface rounded-xl shadow-md p-5 mb-6">
+      <div className="bg-surface rounded-xl shadow-md p-4 sm:p-5 mb-6">
         <h2 className="text-lg font-semibold text-gray-900 mb-1 flex items-center gap-2">
           <AlertTriangle className="w-5 h-5 text-orange-500" />
           Restock needed
         </h2>
         <p className="text-sm text-gray-500 mb-4">
-          Products with {LOW_STOCK} or fewer left, best sellers first.
+          To restock is the number of units sold that you have not replaced yet.
+          Products that are low in stock are listed too.
         </p>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[560px]">
+          <table className="w-full min-w-0!">
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50">
-                <th className="text-left py-2 px-3 font-semibold text-gray-600 text-sm">
+                <th className="text-left py-2 px-1 sm:px-3 font-semibold text-gray-600 text-sm">
                   Product
                 </th>
-                <th className="text-right py-2 px-3 font-semibold text-gray-600 text-sm">
+                <th className="text-right py-2 px-1 sm:px-3 font-semibold text-gray-600 text-sm">
                   In stock
                 </th>
-                <th className="text-right py-2 px-3 font-semibold text-gray-600 text-sm">
-                  Sold (30d)
+                <th className="text-right py-2 px-1 sm:px-3 font-semibold text-gray-600 text-sm">
+                  To restock
                 </th>
-                <th className="text-center py-2 px-3 font-semibold text-gray-600 text-sm">
+                <th className="text-center py-2 px-1 sm:px-3 font-semibold text-gray-600 text-sm">
                   Action
                 </th>
               </tr>
             </thead>
             <tbody>
-              {suggestions.map(({ product, sold }) => (
+              {suggestions.map(({ product, toRestock }) => (
                 <tr key={product.id} className="border-b border-gray-100">
-                  <td className="py-2 px-3 font-medium">{product.name}</td>
-                  <td className="py-2 px-3 text-right">
-                    <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                      {product.stock_quantity}
+                  <td className="w-full py-2 px-1 sm:px-3 text-sm sm:text-base font-medium wrap-anywhere">
+                    {product.name}
+                  </td>
+                  <td className="py-2 px-1 sm:px-3 text-right">
+                    <span
+                      className={twMerge(
+                        'px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
+                        isLowStock(product.stock_quantity)
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-green-100 text-green-800',
+                      )}
+                    >
+                      {product.stock_quantity.toLocaleString()}
+                      {isLowStock(product.stock_quantity) && ' · Low'}
                     </span>
                   </td>
-                  <td className="py-2 px-3 text-right text-gray-600">{sold}</td>
-                  <td className="py-2 px-3 text-center">
+                  <td className="py-2 px-1 sm:px-3 text-right font-semibold">
+                    {toRestock.toLocaleString()}
+                  </td>
+                  <td className="py-2 px-1 sm:px-3 text-center">
                     <button
-                      onClick={() => pickProduct(product.id)}
-                      className="px-3 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded"
+                      onClick={() => startRestock(product.id, toRestock)}
+                      className="px-2 sm:px-3 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded"
                     >
                       Restock
                     </button>
@@ -365,7 +377,10 @@ export default function RestockPage() {
       </div>
 
       {/* Restock form */}
-      <div className="bg-surface rounded-xl shadow-md p-6 mb-6">
+      <div
+        ref={form}
+        className="scroll-mt-20 md:scroll-mt-4 bg-surface rounded-xl shadow-md p-6 mb-6"
+      >
         <h2 className="text-lg font-semibold text-gray-900 mb-4">
           Record a restock
         </h2>
@@ -663,7 +678,7 @@ export default function RestockPage() {
             </tr>
           </thead>
           <tbody>
-            {movements.slice(0, 50).map((m) => (
+            {movements.map((m) => (
               <tr key={m.id} className="border-b border-gray-100">
                 <td className="py-2.5 px-4 text-gray-500 text-sm">
                   {new Date(m.created_at).toLocaleDateString()}
