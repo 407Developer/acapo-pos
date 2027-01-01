@@ -46,10 +46,11 @@ Never prefix secret keys with `NEXT_PUBLIC_`. The public Paystack key is not req
 
 Apply the migration chain listed in README. For an existing database, apply every file after the last one it has, in order, up to the newest. Use the preflight and reconciliation notes in [migration-v2.md](migration-v2.md) before you apply v2 to existing data.
 
-Migration v8 puts existing records in one organization with online payments on. A new installation starts with no organization. Register yours at `/signup`, then turn on online payments for the organization that owns the Paystack account:
+Migration v8 puts existing records in one organization with online payments on. A new installation starts with no organization. Register yours at `/signup`, then turn on online payments for the organization that owns the Paystack account. Find it by your own sign-in email, because anyone can register the same organization name:
 
 ```sql
-UPDATE organizations SET online_payments=true WHERE name='Your organization';
+UPDATE organizations SET online_payments=true WHERE id=(
+  SELECT organization_id FROM user_profiles JOIN auth.users USING(id) WHERE email='you@example.com');
 ```
 
 In Supabase Authentication → URL Configuration:
