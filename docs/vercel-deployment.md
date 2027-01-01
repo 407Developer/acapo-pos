@@ -33,18 +33,24 @@ Vercel's environment settings, not uploaded as files.
 
 Configure these for each applicable Vercel environment, then redeploy:
 
-| Variable                        | Visibility             | Purpose                                                                          |
-| ------------------------------- | ---------------------- | -------------------------------------------------------------------------------- |
-| `NEXT_PUBLIC_SUPABASE_URL`      | Public                 | Supabase project URL                                                             |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public                 | Supabase browser key; access is controlled by v2 RLS                             |
-| `SUPABASE_SERVICE_ROLE_KEY`     | Server only            | Verified PIN/profile reads, team creation, approvals, and webhook reconciliation |
-| `PAYSTACK_SECRET_KEY`           | Server only            | Payment links, account verification, transfers, signed webhooks                  |
+| Variable                        | Visibility  | Purpose                                                                          |
+| ------------------------------- | ----------- | -------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Public      | Supabase project URL                                                             |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public      | Supabase browser key; access is controlled by v2 RLS                             |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Server only | Verified PIN/profile reads, team creation, approvals, and webhook reconciliation |
+| `PAYSTACK_SECRET_KEY`           | Server only | Payment links, account verification, transfers, signed webhooks                  |
 
 Never prefix secret keys with `NEXT_PUBLIC_`. The public Paystack key is not required for the hosted payment-link flow. `.env.example` contains placeholders only.
 
 ## Database and authentication
 
-Apply the migration chain listed in README, or v2 alone for an existing database with the previous migrations installed. Use the preflight and reconciliation notes in [migration-v2.md](migration-v2.md).
+Apply the migration chain listed in README. For an existing database, apply every file after the last one it has, in order, up to the newest. Use the preflight and reconciliation notes in [migration-v2.md](migration-v2.md) before you apply v2 to existing data.
+
+Migration v8 puts existing records in one organization with online payments on. A new installation starts with no organization. Register yours at `/signup`, then turn on online payments for the organization that owns the Paystack account:
+
+```sql
+UPDATE organizations SET online_payments=true WHERE name='Your organization';
+```
 
 In Supabase Authentication → URL Configuration:
 
