@@ -14,10 +14,13 @@ DO $$ DECLARE first_org UUID; tab TEXT; BEGIN
   IF EXISTS(SELECT 1 FROM user_profiles) THEN
     INSERT INTO organizations(name,receipt_footer,online_payments)
       VALUES('Jobon Ltd','Quality Materials, Trusted Service',true) RETURNING id INTO first_org;
-  ELSIF EXISTS(SELECT 1 FROM audit_trail WHERE table_name<>'accounts' OR action<>'INSERT') THEN
+  ELSIF EXISTS(SELECT 1 FROM accounts WHERE balance<>0 OR (id,name) NOT IN (VALUES
+      ('ACC_1','Operating Vault'),('ACC_2A','Stock Capital'),('ACC_2B','Retained Profit'),('ACC_3','Expense Reserve')))
+    OR EXISTS(SELECT 1 FROM audit_trail WHERE table_name<>'accounts' OR action<>'INSERT'
+      OR record_id NOT IN ('ACC_1','ACC_2A','ACC_2B','ACC_3')) THEN
     RAISE EXCEPTION 'This database has records but no staff. Add the staff member who owns them, then run v8 again.';
   ELSE
-    DELETE FROM accounts WHERE balance=0;
+    DELETE FROM accounts;
     DELETE FROM audit_trail;
   END IF;
   FOREACH tab IN ARRAY ARRAY['products','accounts','ledger_entries','expenses','transactions','transaction_items',

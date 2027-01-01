@@ -165,6 +165,21 @@ it('refuses to guess who owns old records when no staff are left', async () => {
   await old.close();
 });
 
+it('keeps an account that somebody added before there were staff', async () => {
+  const old = await emptyDatabase();
+  for (const name of [...firstMigrations, ...currentMigrations.slice(0, -1)])
+    await old.exec(migrationSql(name));
+  await old.exec("INSERT INTO accounts(id,name) VALUES('ACC_9','Savings')");
+  await expect(
+    old.exec(migrationSql(currentMigrations.at(-1)!)),
+  ).rejects.toThrow(/records but no staff/);
+  await old.exec('ROLLBACK');
+  expect(
+    (await old.query("SELECT name FROM accounts WHERE id='ACC_9'")).rows,
+  ).toEqual([{ name: 'Savings' }]);
+  await old.close();
+});
+
 describe('two organizations', () => {
   let first: string;
   let org: string;
