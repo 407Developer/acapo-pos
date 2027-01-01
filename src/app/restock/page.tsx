@@ -99,7 +99,7 @@ const nothing = {
 };
 
 async function loadRestock() {
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+  const since = new Date(new Date().setHours(-30 * 24, 0, 0, 0)).toISOString();
   const [products, vendors, orders, movements] = await Promise.all([
     supabase.from('products').select('*').throwOnError().order('name'),
     supabase.from('vendors').select('*').throwOnError().order('name'),
@@ -114,6 +114,7 @@ async function loadRestock() {
       .select('*')
       .throwOnError()
       .gte('created_at', since)
+      .setHeader('saved-as', 'recent-stock-movements')
       .order('created_at', { ascending: false })
       .limit(500),
   ]);

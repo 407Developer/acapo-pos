@@ -2,7 +2,7 @@
 
 import jsPDF from 'jspdf';
 import { formatNaira } from './format';
-import { supabase } from './supabase';
+import { loadOrganization } from './use-organization';
 
 type ReceiptItem = {
   product_name: string;
@@ -10,7 +10,7 @@ type ReceiptItem = {
   unit_price: number;
 };
 
-type ReceiptData = {
+export type ReceiptData = {
   title: string;
   id: string;
   customer_name: string;
@@ -137,11 +137,8 @@ export async function generateReceipt(
 }
 
 export async function downloadReceipt(data: ReceiptData) {
-  const { data: organization, error } = await supabase
-    .from('organizations')
-    .select('name,receipt_footer')
-    .single();
-  if (error) throw new Error('Could not load your organization');
+  const { data: organization } = await loadOrganization();
+  if (!organization) throw new Error('Could not load your organization');
   const doc = await generateReceipt(data, organization);
   doc.save(`${data.title.toLowerCase()}-${data.id.slice(0, 8)}.pdf`);
 }

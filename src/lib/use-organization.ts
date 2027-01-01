@@ -12,6 +12,12 @@ type Organization = {
   online_payments: boolean;
 };
 
+export const loadOrganization = () =>
+  supabase
+    .from('organizations')
+    .select('id,name,receipt_footer,online_payments')
+    .maybeSingle<Organization>();
+
 export function useOrganization(viewer: string | boolean = true) {
   const [organization, setOrganization] = useState<Organization | null>();
   useEffect(() => {
@@ -19,10 +25,7 @@ export function useOrganization(viewer: string | boolean = true) {
     let latest = 0;
     async function load() {
       const request = ++latest;
-      const { data, error } = await supabase
-        .from('organizations')
-        .select('id,name,receipt_footer,online_payments')
-        .maybeSingle();
+      const { data, error } = await loadOrganization();
       if (request === latest && !error) setOrganization(data);
     }
     load();

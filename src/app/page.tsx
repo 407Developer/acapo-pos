@@ -56,6 +56,7 @@ async function loadDashboard() {
       .limit(5),
     supabase
       .rpc('get_report_summary', { p_from: start, p_to: end })
+      .setHeader('saved-as', 'sales-today')
       .throwOnError(),
   ]);
   const { data: itemRows } = await supabase
@@ -65,7 +66,8 @@ async function loadDashboard() {
     .in(
       'transaction_id',
       txRows.map((t) => t.id),
-    );
+    )
+    .setHeader('saved-as', 'recent-items');
 
   return {
     accounts: accounts as Account[],
