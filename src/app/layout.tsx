@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import './globals.css';
+import PhoneApp from '@/components/PhoneApp';
 import Sidebar from '@/components/Sidebar';
 import { themeScript } from '@/lib/theme';
 
@@ -37,6 +38,7 @@ export default function RootLayout({ children }: LayoutProps<'/'>) {
       </head>
       <body className="min-h-full">
         <Sidebar>{children}</Sidebar>
+        <PhoneApp />
       </body>
     </html>
   );

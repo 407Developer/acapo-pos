@@ -6,10 +6,17 @@ import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
 import { supabase } from '@/lib/supabase';
 import { verifyBrowserSession } from '@/lib/session';
+import {
+  forgetSavedData,
+  forgetShownCopies,
+  SHOW_NEW_DATA,
+} from '@/lib/offline';
+import { useWaitingSales } from '@/lib/offline-sales';
 import { useOrganization } from '@/lib/use-organization';
 import { useRole } from '@/lib/use-role';
 import { twMerge } from 'tailwind-merge';
 import { Button, PageSkeleton } from '@/components/Loading';
+import OfflineStatus from '@/components/OfflineStatus';
 import ThemeSwitch from '@/components/ThemeSwitch';
 import {
   LayoutDashboard,
@@ -57,7 +64,7 @@ const publicPaths = [
 ];
 
 export default function Sidebar({ children }: { children: React.ReactNode }) {
-  const pathname = usePathname();
+  const pathname = usePathname().replace(/(.)\/$/, '$1');
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -65,10 +72,12 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [userId, setUserId] = useState('');
   const [authError, setAuthError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
+  const [refresh, setRefresh] = useState(0);
 
   const viewer = authed && (userId || true);
   const { isManager } = useRole(viewer);
   const organization = useOrganization(viewer);
+  const waitingSales = useWaitingSales();
   const pages = navItems.filter((item) => item.href !== '/audit' || isManager);
 
   const isPublic = publicPaths.some((p) => pathname.startsWith(p));
@@ -83,8 +92,6 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   }, [mobileOpen]);
 
   useEffect(() => {
-    if (isPublic) return;
-
     let active = true;
 
     async function check() {
@@ -104,14 +111,15 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       }
     }
 
-    check();
+    if (!isPublic) check();
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
       if (session) setUserId(session.user.id);
       else {
+        void forgetSavedData();
         setAuthed(false);
-        router.replace('/login');
+        if (!isPublic) router.replace('/login');
       }
     });
 
@@ -121,11 +129,30 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
     };
   }, [isPublic, router]);
 
+  function showNewData() {
+    if (pathname === '/pos') {
+      window.dispatchEvent(new Event(SHOW_NEW_DATA));
+      return;
+    }
+    forgetShownCopies();
+    setRefresh((count) => count + 1);
+  }
+
   async function handleLogout() {
+    const waiting = waitingSales.filter((sale) => sale.userId === userId);
+    if (
+      waiting.length &&
+      !confirm(
+        'Some sales on this device are not recorded yet. They stay here until you sign in again. Sign out?',
+      )
+    )
+      return;
     setLoggingOut(true);
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
     setLoggingOut(false);
-    router.replace('/login');
+    if (error)
+      alert('Could not sign out. Check your connection and try again.');
+    else router.replace('/login');
   }
 
   if (isPublic) {
@@ -223,7 +250,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 bg-surface border-b border-gray-200 z-50 px-4 py-3 flex items-center justify-between">
+      <div className="lg:hidden fixed top-0 left-0 right-0 bg-surface border-b border-gray-200 z-50 px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center justify-between">
         <h1 className="text-lg font-bold text-gray-900 truncate">
           {organization?.name}
         </h1>
@@ -251,7 +278,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
             className="w-72 max-w-[90vw] bg-surface h-full overflow-y-auto pb-24 p-4"
             onClick={(e) => e.stopPropagation()}
           >
-            <nav className="space-y-1 mt-12">
+            <nav className="space-y-1 mt-[calc(3rem+env(safe-area-inset-top))]">
               {pages.map((item) => {
                 const isActive = pathname === item.href;
                 return (
@@ -289,8 +316,9 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
       {/* Main Content */}
       <main className="flex-1 min-w-0 lg:ml-64 pb-24 lg:pb-0">
-        <div className="lg:hidden h-14" />
-        <Fragment key={userId}>{children}</Fragment>
+        <div className="lg:hidden h-[calc(4.25rem+env(safe-area-inset-top))]" />
+        <OfflineStatus userId={userId} onRefresh={showNewData} />
+        <Fragment key={`${userId} ${refresh}`}>{children}</Fragment>
       </main>
       <nav
         aria-label="Mobile navigation"

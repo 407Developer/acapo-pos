@@ -47,7 +47,9 @@ async function paymentStatus(reference: string | string[] | undefined) {
 
 export default async function PaymentCompletePage({
   searchParams,
-}: PageProps<'/payment-complete'>) {
+}: {
+  searchParams: Promise<{ reference?: string | string[] }>;
+}) {
   const { heading, text, reference } = await paymentStatus(
     (await searchParams).reference,
   );

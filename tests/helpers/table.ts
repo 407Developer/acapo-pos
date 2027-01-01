@@ -25,6 +25,7 @@ export function table(rows: Row[]) {
       );
       return query;
     },
+    setHeader: () => query,
     limit: (count: number) => {
       result = result.slice(0, count);
       return query;

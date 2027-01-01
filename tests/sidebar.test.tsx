@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { table } from './helpers/table';
 const mocks = vi.hoisted(() => ({
@@ -10,24 +17,45 @@ const mocks = vi.hoisted(() => ({
   unsubscribe: vi.fn(),
   onAuthStateChange: vi.fn(),
   rpc: vi.fn(),
+  signOut: vi.fn(),
+  forgetSavedData: vi.fn(),
   organizations: [] as Record<string, unknown>[],
+  products: [] as Record<string, unknown>[],
+  savedAt: '',
+  pathname: '/',
 }));
 vi.mock('@/lib/session', () => ({ verifyBrowserSession: mocks.verify }));
 vi.mock('@/lib/supabase', () => ({
   supabase: {
-    auth: { onAuthStateChange: mocks.onAuthStateChange },
+    auth: {
+      onAuthStateChange: mocks.onAuthStateChange,
+      signOut: mocks.signOut,
+    },
     rpc: mocks.rpc,
-    from: () => table(mocks.organizations),
+    from: (name: string) =>
+      table(name === 'products' ? mocks.products : mocks.organizations),
   },
 }));
+vi.mock('@/lib/offline', async (original) => ({
+  ...(await original<object>()),
+  useOffline: () => false,
+  useSavedCopyTime: () => mocks.savedAt,
+  forgetShownCopies: () => {},
+  forgetSavedData: mocks.forgetSavedData,
+}));
 vi.mock('next/navigation', () => ({
-  usePathname: () => '/',
+  usePathname: () => mocks.pathname,
   useRouter: () => mocks.router,
 }));
+import PosPage from '@/app/pos/page';
 import Sidebar from '@/components/Sidebar';
 afterEach(cleanup);
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  mocks.pathname = '/';
+  mocks.savedAt = '';
+  mocks.signOut.mockResolvedValue({ error: null });
   mocks.organizations = [{ id: 'org1', name: 'Ada Stores' }];
   mocks.rpc.mockResolvedValue({ data: 'cashier', error: null });
   mocks.onAuthStateChange.mockReturnValue({
@@ -146,4 +174,75 @@ it('tells somebody whose access is off why they see no pages', async () => {
   );
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   expect(screen.queryByText('Financial dashboard')).not.toBeInTheDocument();
+});
+it('asks before sign-out while sales wait on the device, keeps them, and clears the saved data', async () => {
+  mocks.verify.mockResolvedValue(true);
+  const waiting = JSON.stringify({
+    key: 's1',
+    userId: 'u1',
+    customer: 'Ada',
+    items: [],
+    soldAt: '2026-12-31T09:00:00.000Z',
+    refused: 'No stock',
+  });
+  localStorage.setItem('waiting-sale:s1', waiting);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  render(
+    <Sidebar>
+      <div>Financial dashboard</div>
+    </Sidebar>,
+  );
+  await screen.findByText('Financial dashboard');
+  const authChange = mocks.onAuthStateChange.mock.calls[0][0];
+  await act(async () => authChange('SIGNED_IN', { user: { id: 'u1' } }));
+  const signOut = () =>
+    act(async () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Sign Out' })),
+    );
+  await signOut();
+  expect(mocks.signOut).not.toHaveBeenCalled();
+  confirm.mockReturnValue(true);
+  await signOut();
+  expect(mocks.signOut).toHaveBeenCalledOnce();
+  await act(async () => authChange('SIGNED_OUT', null));
+  expect(mocks.forgetSavedData).toHaveBeenCalledOnce();
+  expect(localStorage.getItem('waiting-sale:s1')).toBe(waiting);
+});
+it('clears the saved data when a new password signs the user out', async () => {
+  mocks.pathname = '/reset-password';
+  render(
+    <Sidebar>
+      <div>Choose a new password</div>
+    </Sidebar>,
+  );
+  await act(async () =>
+    mocks.onAuthStateChange.mock.calls[0]?.[0]('SIGNED_OUT', null),
+  );
+  expect(mocks.forgetSavedData).toHaveBeenCalledOnce();
+  expect(mocks.router.replace).not.toHaveBeenCalled();
+});
+it('keeps the cart and the customer when the checkout shows new data', async () => {
+  mocks.pathname = '/pos';
+  mocks.savedAt = '2026-12-31T09:00:00.000Z';
+  mocks.verify.mockResolvedValue(true);
+  const rice = { id: 'rice', name: 'Rice', sell_price: 100, stock_quantity: 9 };
+  mocks.products = [rice];
+  render(
+    <Sidebar>
+      <PosPage />
+    </Sidebar>,
+  );
+  fireEvent.change(await screen.findByLabelText('Customer name'), {
+    target: { value: 'Bola' },
+  });
+  fireEvent.change(screen.getByLabelText('Product'), {
+    target: { value: 'rice' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Add to cart' }));
+  expect(screen.getByText('1 × ₦100')).toBeInTheDocument();
+
+  mocks.products = [{ ...rice, sell_price: 120 }];
+  fireEvent.click(screen.getByRole('button', { name: 'Show new data' }));
+  expect(await screen.findByText('1 × ₦120')).toBeInTheDocument();
+  expect(screen.getByLabelText('Customer name')).toHaveValue('Bola');
 });

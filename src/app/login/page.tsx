@@ -4,6 +4,7 @@ import { Button } from '@/components/Loading';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { apiUrl } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 import { Lock, Mail } from 'lucide-react';
 
@@ -26,7 +27,7 @@ export default function LoginPage() {
 
     if (authError) {
       if (authError.code === 'invalid_credentials')
-        fetch('/api/login-failed', {
+        fetch(apiUrl('/api/login-failed'), {
           method: 'POST',
           body: JSON.stringify({ email, password }),
         }).catch(() => {});

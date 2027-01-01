@@ -1,3 +1,4 @@
+import { apiUrl } from './app';
 import { supabase } from './supabase';
 
 export async function apiFetch(path: string, init: RequestInit = {}) {
@@ -7,5 +8,5 @@ export async function apiFetch(path: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json');
   if (session) headers.set('Authorization', `Bearer ${session.access_token}`);
-  return fetch(path, { ...init, headers });
+  return fetch(apiUrl(path), { ...init, headers });
 }

@@ -3,7 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import { Button, PageSkeleton } from '@/components/Loading';
 import { formatDateTime } from '@/lib/format';
-import { downloadReceipt } from '@/lib/receipt';
+import { SHOW_NEW_DATA, useOffline } from '@/lib/offline';
+import { checkOut, saleTotal, useWaitingSales } from '@/lib/offline-sales';
+import { downloadReceipt, type ReceiptData } from '@/lib/receipt';
 import { ShoppingCart, Trash2 } from 'lucide-react';
 
 type Product = {
@@ -15,7 +17,7 @@ type Product = {
 type CartLine = { product_id: string; quantity: number };
 
 export default function PosPage() {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [savedProducts, setProducts] = useState<Product[]>([]);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [customer, setCustomer] = useState('');
   const [selected, setSelected] = useState('');
@@ -23,9 +25,20 @@ export default function PosPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [receipt, setReceipt] = useState<ReceiptData>();
   const [receiptBusy, setReceiptBusy] = useState(false);
   const checkoutKey = useRef<string | null>(null);
+  const offline = useOffline();
+  const waitingSales = useWaitingSales();
+  const waitingItems = waitingSales
+    .filter((sale) => !sale.refused)
+    .flatMap((sale) => sale.items);
+  const products = savedProducts.map((product) => ({
+    ...product,
+    stock_quantity: waitingItems
+      .filter((item) => item.product_id === product.id)
+      .reduce((left, item) => left - item.quantity, product.stock_quantity),
+  }));
 
   async function load() {
     const { data, error } = await supabase
@@ -41,10 +54,12 @@ export default function PosPage() {
     void Promise.resolve().then(() => {
       if (active) return load();
     });
+    window.addEventListener(SHOW_NEW_DATA, load);
     return () => {
       active = false;
+      window.removeEventListener(SHOW_NEW_DATA, load);
     };
-  }, []);
+  }, [offline, waitingSales]);
   function add() {
     const product = products.find((p) => p.id === selected);
     const qty = Number(quantity);
@@ -72,46 +87,45 @@ export default function PosPage() {
     setSelected('');
     setQuantity('1');
   }
-  async function receipt(id: string) {
-    const [{ data: tx, error }, { data: items, error: itemError }] =
-      await Promise.all([
-        supabase.from('transactions').select('*').eq('id', id).single(),
-        supabase
-          .from('transaction_items')
-          .select('product_name,quantity,unit_price')
-          .eq('transaction_id', id),
-      ]);
-    if (error || itemError || !tx || !items)
-      throw new Error(
+  async function printReceipt(data: ReceiptData) {
+    setReceiptBusy(true);
+    try {
+      await downloadReceipt(data);
+    } catch {
+      setMessage(
         'Sale saved. Receipt could not load; use Download receipt to retry.',
       );
-    await downloadReceipt({
-      title: 'RECEIPT',
-      id,
-      customer_name: tx.customer_name,
-      details: [`Date: ${formatDateTime(tx.created_at)}`],
-      items,
-      summary: [['TOTAL', tx.amount_received]],
-    });
+    } finally {
+      setReceiptBusy(false);
+    }
   }
   async function checkout() {
     if (busy || !cart.length || !customer.trim()) return;
     setBusy(true);
     setMessage('');
     checkoutKey.current ??= crypto.randomUUID();
+    const sale = {
+      key: checkoutKey.current,
+      customer: customer.trim(),
+      items,
+    };
     try {
-      const { data, error } = await supabase.rpc('process_checkout_cart', {
-        p_items: cart,
-        p_customer_name: customer.trim(),
-        p_checkout_key: checkoutKey.current,
-      });
-      if (error) throw new Error(error.message);
-      setReceiptId(data);
+      const { error, noAnswer, soldAt } = await checkOut(sale);
+      if (error && !noAnswer) throw new Error(error.message);
+      const data = {
+        title: 'RECEIPT',
+        id: sale.key,
+        customer_name: sale.customer,
+        details: [`Date: ${formatDateTime(soldAt)}`],
+        items,
+        summary: [['TOTAL', total]],
+      } satisfies ReceiptData;
+      setReceipt(data);
       setCart([]);
       setCustomer('');
       checkoutKey.current = null;
-      setMessage('Sale completed.');
-      await receipt(data);
+      if (!noAnswer) setMessage('Sale completed.');
+      await printReceipt(data);
     } catch (error) {
       setMessage(
         error instanceof Error
@@ -123,13 +137,16 @@ export default function PosPage() {
       void load();
     }
   }
-  const total = cart.reduce(
-    (sum, i) =>
-      sum +
-      Number(products.find((p) => p.id === i.product_id)?.sell_price || 0) *
-        i.quantity,
-    0,
-  );
+  const items = cart.map(({ product_id, quantity }) => {
+    const product = products.find((p) => p.id === product_id);
+    return {
+      product_id,
+      product_name: product?.name ?? '',
+      quantity,
+      unit_price: Number(product?.sell_price ?? 0),
+    };
+  });
+  const total = saleTotal(items);
   if (loading) return <PageSkeleton />;
   return (
     <div className="p-6 max-w-5xl">
@@ -142,16 +159,11 @@ export default function PosPage() {
           {message}
         </p>
       )}
-      {receiptId && (
+      {receipt && (
         <Button
           busy={receiptBusy}
           className="text-blue-700 mb-4"
-          onClick={() => {
-            setReceiptBusy(true);
-            void receipt(receiptId)
-              .catch((e) => setMessage(e.message))
-              .finally(() => setReceiptBusy(false));
-          }}
+          onClick={() => void printReceipt(receipt)}
         >
           Download receipt
         </Button>
@@ -183,7 +195,7 @@ export default function PosPage() {
                 <option
                   key={p.id}
                   value={p.id}
-                  disabled={p.stock_quantity === 0}
+                  disabled={p.stock_quantity <= 0}
                 >
                   {p.name} · ₦{Number(p.sell_price).toLocaleString()} ·{' '}
                   {p.stock_quantity} left
@@ -216,19 +228,17 @@ export default function PosPage() {
             <p className="text-slate-500 py-8">Add products to start a sale.</p>
           )}
           <ul className="divide-y">
-            {cart.map((i) => {
-              const p = products.find((p) => p.id === i.product_id);
+            {items.map((i) => {
               return (
                 <li key={i.product_id} className="py-3 flex items-center gap-3">
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium break-words">{p?.name}</p>
+                    <p className="font-medium break-words">{i.product_name}</p>
                     <p className="text-sm text-slate-500">
-                      {i.quantity} × ₦
-                      {Number(p?.sell_price || 0).toLocaleString()}
+                      {i.quantity} × ₦{i.unit_price.toLocaleString()}
                     </p>
                   </div>
                   <Button
-                    aria-label={`Remove ${p?.name}`}
+                    aria-label={`Remove ${i.product_name}`}
                     onClick={() => {
                       setCart(
                         cart.filter((x) => x.product_id !== i.product_id),

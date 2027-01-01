@@ -20,6 +20,7 @@ import {
   lagosDayStart,
   lagosToday,
 } from '@/lib/format';
+import { saveFile } from '@/lib/app';
 import { supabase } from '@/lib/supabase';
 
 const pageSize = 25;
@@ -113,14 +114,10 @@ export default function AuditPage() {
     setError('');
     try {
       const csv = auditCsv(await loadAll(filters));
-      const url = URL.createObjectURL(
+      await saveFile(
+        `audit-${filters.from}-to-${filters.to}.csv`,
         new Blob([csv], { type: 'text/csv;charset=utf-8' }),
       );
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `audit-${filters.from}-to-${filters.to}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
     } catch (e) {
       setError(errorText(e, 'The export did not finish'));
     } finally {

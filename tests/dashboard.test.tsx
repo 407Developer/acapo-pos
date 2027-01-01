@@ -25,7 +25,7 @@ beforeEach(() => {
   mocks.from.mockImplementation((name: string) =>
     table(name === 'accounts' ? accounts : []),
   );
-  mocks.rpc.mockReturnValue({ throwOnError: async () => ({ data: null }) });
+  mocks.rpc.mockReturnValue(table([]));
 });
 
 it('keeps the account cards in place after a payment changes one of them', async () => {
