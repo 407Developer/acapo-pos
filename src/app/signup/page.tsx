@@ -1,137 +1,126 @@
 'use client';
-import { useEffect, useState } from 'react';
+
+import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { supabase } from '@/lib/supabase';
-import { apiFetch } from '@/lib/api-client';
+import { Field } from '@/components/Field';
 import { Button } from '@/components/Loading';
+import { supabase } from '@/lib/supabase';
+
 export default function SignupPage() {
   const router = useRouter();
-  const [hasSession, setHasSession] = useState(false);
-  const [name, setName] = useState('');
+  const [organization, setOrganization] = useState('');
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  useEffect(() => {
-    void supabase.auth
-      .getSession()
-      .then(({ data }) => setHasSession(!!data.session));
-    const { data } = supabase.auth.onAuthStateChange((_event, session) =>
-      setHasSession(!!session),
-    );
-    return () => data.subscription.unsubscribe();
-  }, []);
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
+  const [error, setError] = useState('');
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
     setBusy(true);
-    setMessage('');
+    setError('');
     try {
-      let {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
-        const { data, error } = await supabase.auth.signUp({
+      const response = await fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          organization,
+          full_name: fullName,
           email,
           password,
-          options: { emailRedirectTo: `${window.location.origin}/signup` },
-        });
-        if (error) throw new Error(error.message);
-        session = data.session;
-        if (!session) {
-          setMessage(
-            'Check your email to confirm your account, then return here to finish your name and PIN.',
-          );
-          return;
-        }
-      }
-      const res = await apiFetch('/api/setup-pin', {
-        method: 'POST',
-        body: JSON.stringify({
-          user_id: session.user.id,
-          full_name: name,
           pin,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      router.replace('/');
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : 'Setup failed');
-    } finally {
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      router.replace(signInError ? '/login' : '/');
+    } catch (cause) {
+      setError(
+        cause instanceof Error && cause.message
+          ? cause.message
+          : 'Could not register your organization',
+      );
       setBusy(false);
     }
   }
+
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
+    <div className="min-h-dvh bg-gray-50 flex items-center justify-center p-4">
       <form
         onSubmit={submit}
-        className="bg-surface rounded-2xl p-6 max-w-md w-full space-y-4"
+        className="bg-surface rounded-2xl shadow-lg p-6 sm:p-8 max-w-md w-full space-y-4"
       >
-        <h1 className="text-2xl font-bold">Initial admin setup</h1>
-        <p className="text-sm text-slate-500">
-          Use the email configured for initial setup. Existing teams add members
-          in Settings.
-        </p>
-        {message && (
-          <p role="status" className="bg-blue-50 p-3 rounded-lg">
-            {message}
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">
+            Register your organization
+          </h1>
+          <p className="text-sm text-gray-500 mt-1">
+            You become its admin. Joining a team that already uses Acapo POS?
+            Ask its admin to add you instead.
+          </p>
+        </div>
+        {error && (
+          <p role="alert" className="bg-red-100 text-red-800 p-3 rounded-lg">
+            {error}
           </p>
         )}
-        <label className="block">
-          Full name
-          <input
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="block border rounded-lg p-3 w-full"
-          />
-        </label>
-        {!hasSession && (
-          <>
-            <label className="block">
-              Email
-              <input
-                required
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="block border rounded-lg p-3 w-full"
-              />
-            </label>
-            <label className="block">
-              Password
-              <input
-                required
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="block border rounded-lg p-3 w-full"
-              />
-            </label>
-          </>
-        )}
-        <label className="block">
-          Approval PIN
-          <input
-            required
-            type="password"
-            inputMode="numeric"
-            pattern="[0-9]{4}"
-            maxLength={4}
-            value={pin}
-            onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
-            className="block border rounded-lg p-3 w-full"
-          />
-        </label>
+        <Field
+          label="Organization name"
+          required
+          maxLength={80}
+          autoComplete="organization"
+          value={organization}
+          onChange={(e) => setOrganization(e.target.value)}
+        />
+        <Field
+          label="Your full name"
+          required
+          maxLength={120}
+          autoComplete="name"
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+        />
+        <Field
+          label="Email"
+          type="email"
+          required
+          autoComplete="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Field
+          label="Password (at least 8 characters)"
+          type="password"
+          required
+          minLength={8}
+          autoComplete="new-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <Field
+          label="4-digit PIN for approving payments"
+          type="password"
+          inputMode="numeric"
+          required
+          pattern="[0-9]{4}"
+          maxLength={4}
+          autoComplete="off"
+          value={pin}
+          onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+        />
         <Button
           busy={busy}
-          className="bg-primary text-white rounded-lg p-3 w-full"
+          type="submit"
+          disabled={busy}
+          className="bg-primary text-white rounded-lg p-3 w-full font-medium hover:bg-primary-hover disabled:opacity-50"
         >
-          Complete setup
+          {busy ? 'Registering...' : 'Register'}
         </Button>
         <Link href="/login" className="block text-blue-700 text-center py-3">
           Back to sign in

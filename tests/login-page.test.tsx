@@ -21,7 +21,7 @@ beforeEach(() => {
 
 function signIn() {
   render(<LoginPage />);
-  fireEvent.change(screen.getByPlaceholderText('you@jobon.ng'), {
+  fireEvent.change(screen.getByPlaceholderText('you@example.com'), {
     target: { value: 'ada@shop.ng' },
   });
   fireEvent.change(screen.getByPlaceholderText('Enter your password'), {

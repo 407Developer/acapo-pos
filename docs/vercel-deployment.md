@@ -39,7 +39,6 @@ Configure these for each applicable Vercel environment, then redeploy:
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public                 | Supabase browser key; access is controlled by v2 RLS                             |
 | `SUPABASE_SERVICE_ROLE_KEY`     | Server only            | Verified PIN/profile reads, team creation, approvals, and webhook reconciliation |
 | `PAYSTACK_SECRET_KEY`           | Server only            | Payment links, account verification, transfers, signed webhooks                  |
-| `BOOTSTRAP_ADMIN_EMAIL`         | Server only, temporary | Exact email allowed to create the first admin profile                            |
 
 Never prefix secret keys with `NEXT_PUBLIC_`. The public Paystack key is not required for the hosted payment-link flow. `.env.example` contains placeholders only.
 
@@ -50,12 +49,12 @@ Apply the migration chain listed in README, or v2 alone for an existing database
 In Supabase Authentication → URL Configuration:
 
 - Set Site URL to the production origin, `https://acapo-pos.vercel.app`.
-- Add `https://acapo-pos.vercel.app/reset-password` and `https://acapo-pos.vercel.app/signup` to Redirect URLs.
+- Add `https://acapo-pos.vercel.app/reset-password` to Redirect URLs.
 - Add equivalent localhost/preview URLs only for environments that need them.
 - Keep the recovery email template's confirmation URL so Supabase verifies the token and redirects to the reset page.
-- Configure working SMTP for recovery and confirmation emails. Keep the app's default Supabase implicit email flow; changing to PKCE requires a code-exchange callback.
+- Configure working SMTP for recovery emails. Keep the app's default Supabase implicit email flow; changing to PKCE requires a code-exchange callback.
 
-Create the first admin through `/signup` with the configured bootstrap email. After email confirmation, finish setup on `/signup`. Remove `BOOTSTRAP_ADMIN_EMAIL`, redeploy, and disable public signup once setup is complete. Add further users in Settings. Existing profiles and PINs remain valid.
+Each organization registers itself on `/signup`, and its admin adds further users in Settings. The server creates every account, so public email signup in Supabase can stay off.
 
 ## Paystack
 
