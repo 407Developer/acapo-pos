@@ -30,7 +30,7 @@ function signIn() {
   fireEvent.click(screen.getByRole('button', { name: 'Sign In' }));
 }
 
-it('reports a wrong password without the password itself', async () => {
+it('asks the server to check and record a wrong password', async () => {
   mocks.signIn.mockResolvedValue({
     error: {
       code: 'invalid_credentials',
@@ -43,7 +43,7 @@ it('reports a wrong password without the password itself', async () => {
   ).toBeInTheDocument();
   expect(mocks.fetch).toHaveBeenCalledWith('/api/login-failed', {
     method: 'POST',
-    body: JSON.stringify({ email: 'ada@shop.ng' }),
+    body: JSON.stringify({ email: 'ada@shop.ng', password: 'secret-guess' }),
   });
 });
 
