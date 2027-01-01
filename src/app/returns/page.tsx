@@ -145,7 +145,7 @@ export default function ReturnsPage() {
         customer repayment is manual.
       </p>
       <div className="grid lg:grid-cols-2 gap-6">
-        <section className="bg-white rounded-xl p-5 space-y-4">
+        <section className="bg-surface rounded-xl p-5 space-y-4">
           <h2 className="font-semibold text-lg">Return a sold item</h2>
           <form
             onSubmit={(e) => {
@@ -221,13 +221,13 @@ export default function ReturnsPage() {
             <Button
               busy={busy === 'return'}
               disabled={!!busy || !itemId}
-              className="bg-blue-600 text-white rounded-lg px-4 py-3"
+              className="bg-primary text-white rounded-lg px-4 py-3"
             >
               Record return & refund
             </Button>
           </form>
         </section>
-        <form onSubmit={adjust} className="bg-white rounded-xl p-5 space-y-4">
+        <form onSubmit={adjust} className="bg-surface rounded-xl p-5 space-y-4">
           <h2 className="font-semibold text-lg">Stock adjustment</h2>
           <label className="block">
             Product
@@ -273,13 +273,13 @@ export default function ReturnsPage() {
             disabled={
               !!busy || !Number.isInteger(Number(change)) || !Number(change)
             }
-            className="bg-slate-800 text-white rounded-lg px-4 py-3"
+            className="bg-secondary text-white rounded-lg px-4 py-3"
           >
             Record adjustment
           </Button>
         </form>
       </div>
-      <section className="bg-white rounded-xl p-5 mt-6">
+      <section className="bg-surface rounded-xl p-5 mt-6">
         <h2 className="font-semibold mb-4">Recent refunds</h2>
         {!returns.length && (
           <p className="text-slate-500">No returns recorded.</p>

@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 p-4">
       <form
         onSubmit={submit}
-        className="w-full max-w-md bg-white rounded-2xl p-6 space-y-5 shadow-sm"
+        className="w-full max-w-md bg-surface rounded-2xl p-6 space-y-5 shadow-sm"
       >
         <h1 className="text-2xl font-bold">Reset your password</h1>
         <p className="text-slate-500">
@@ -56,7 +56,7 @@ export default function ForgotPasswordPage() {
         </label>
         <Button
           busy={busy}
-          className="w-full bg-blue-600 text-white rounded-lg p-3"
+          className="w-full bg-primary text-white rounded-lg p-3"
         >
           Send reset link
         </Button>

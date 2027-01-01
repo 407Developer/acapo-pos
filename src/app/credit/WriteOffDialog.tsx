@@ -55,7 +55,7 @@ export function WriteOffDialog({
           <Button
             busy={busy}
             disabled={!reason.trim()}
-            className="flex-1 min-h-11 bg-red-600 text-white rounded-lg px-4 py-2 disabled:opacity-50"
+            className="flex-1 min-h-11 bg-danger text-white rounded-lg px-4 py-2 disabled:opacity-50"
           >
             Write off
           </Button>

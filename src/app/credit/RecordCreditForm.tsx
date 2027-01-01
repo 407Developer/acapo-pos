@@ -111,7 +111,7 @@ export function RecordCreditForm({
   }
 
   return (
-    <section className="bg-white rounded-xl shadow-md p-4 sm:p-6 mb-6 space-y-4">
+    <section className="bg-surface rounded-xl shadow-md p-4 sm:p-6 mb-6 space-y-4">
       <h2 className="text-lg font-semibold text-gray-900">
         Give goods on credit
       </h2>
@@ -203,7 +203,7 @@ export function RecordCreditForm({
         )}
         <Button
           busy={busy}
-          className="w-full sm:w-auto min-h-11 bg-blue-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"
+          className="w-full sm:w-auto min-h-11 bg-primary text-white px-6 py-2.5 rounded-lg font-medium hover:bg-primary-hover disabled:opacity-50"
         >
           Record credit sale
         </Button>

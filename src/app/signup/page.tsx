@@ -67,7 +67,7 @@ export default function SignupPage() {
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <form
         onSubmit={submit}
-        className="bg-white rounded-2xl p-6 max-w-md w-full space-y-4"
+        className="bg-surface rounded-2xl p-6 max-w-md w-full space-y-4"
       >
         <h1 className="text-2xl font-bold">Initial admin setup</h1>
         <p className="text-sm text-slate-500">
@@ -129,7 +129,7 @@ export default function SignupPage() {
         </label>
         <Button
           busy={busy}
-          className="bg-blue-600 text-white rounded-lg p-3 w-full"
+          className="bg-primary text-white rounded-lg p-3 w-full"
         >
           Complete setup
         </Button>

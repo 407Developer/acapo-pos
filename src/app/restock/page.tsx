@@ -300,7 +300,7 @@ export default function RestockPage() {
       )}
 
       {/* Restock needed */}
-      <div className="bg-white rounded-xl shadow-md p-5 mb-6">
+      <div className="bg-surface rounded-xl shadow-md p-5 mb-6">
         <h2 className="text-lg font-semibold text-gray-900 mb-1 flex items-center gap-2">
           <AlertTriangle className="w-5 h-5 text-orange-500" />
           Restock needed
@@ -359,7 +359,7 @@ export default function RestockPage() {
       </div>
 
       {/* Restock form */}
-      <div className="bg-white rounded-xl shadow-md p-6 mb-6">
+      <div className="bg-surface rounded-xl shadow-md p-6 mb-6">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">
           Record a restock
         </h2>
@@ -501,14 +501,14 @@ export default function RestockPage() {
           busy={loading}
           onClick={handleRestock}
           disabled={loading}
-          className="bg-blue-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"
+          className="bg-primary text-white px-6 py-2.5 rounded-lg font-medium hover:bg-primary-hover disabled:opacity-50"
         >
           {loading ? 'Recording...' : 'Receive stock (payment pending)'}
         </Button>
       </div>
 
       {/* Restock history */}
-      <div className="bg-white rounded-xl shadow-md overflow-x-auto mb-6">
+      <div className="bg-surface rounded-xl shadow-md overflow-x-auto mb-6">
         <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
             <TrendingUp className="w-5 h-5" />
@@ -592,7 +592,7 @@ export default function RestockPage() {
                         busy={payingId === order.id}
                         onClick={() => handlePayVendor(order)}
                         disabled={payingId === order.id}
-                        className="ml-2 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded disabled:opacity-50"
+                        className="ml-2 inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-primary hover:bg-primary-hover rounded disabled:opacity-50"
                       >
                         <Send className="w-3.5 h-3.5" />
                         {payingId === order.id
@@ -629,7 +629,7 @@ export default function RestockPage() {
       </div>
 
       {/* Stock movements */}
-      <div className="bg-white rounded-xl shadow-md overflow-x-auto">
+      <div className="bg-surface rounded-xl shadow-md overflow-x-auto">
         <div className="px-5 py-4 border-b border-gray-200">
           <h2 className="text-lg font-semibold text-gray-900">
             Goods taken out / added (last 30 days)
