@@ -12,10 +12,10 @@ type Organization = {
   online_payments: boolean;
 };
 
-export function useOrganization(signedIn = true) {
+export function useOrganization(viewer: string | boolean = true) {
   const [organization, setOrganization] = useState<Organization | null>();
   useEffect(() => {
-    if (!signedIn) return;
+    if (!viewer) return;
     let active = true;
     async function load() {
       const { data, error } = await supabase
@@ -31,7 +31,7 @@ export function useOrganization(signedIn = true) {
       window.removeEventListener(changed, load);
       setOrganization(undefined);
     };
-  }, [signedIn]);
+  }, [viewer]);
   return organization;
 }
 

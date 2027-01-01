@@ -3,10 +3,10 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
-export function useRole(signedIn = true) {
+export function useRole(viewer: string | boolean = true) {
   const [role, setRole] = useState<string | null>(null);
   useEffect(() => {
-    if (!signedIn) return;
+    if (!viewer) return;
     let active = true;
     async function load() {
       const { data } = await supabase.rpc('app_role');
@@ -17,6 +17,6 @@ export function useRole(signedIn = true) {
       active = false;
       setRole(null);
     };
-  }, [signedIn]);
+  }, [viewer]);
   return { role, isManager: role === 'admin' || role === 'manager' };
 }

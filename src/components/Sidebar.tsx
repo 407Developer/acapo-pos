@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useRouter } from 'next/navigation';
@@ -62,11 +62,13 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [checking, setChecking] = useState(true);
   const [authed, setAuthed] = useState(false);
+  const [userId, setUserId] = useState('');
   const [authError, setAuthError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
 
-  const { isManager } = useRole(authed);
-  const organization = useOrganization(authed);
+  const viewer = authed && (userId || true);
+  const { isManager } = useRole(viewer);
+  const organization = useOrganization(viewer);
   const pages = navItems.filter((item) => item.href !== '/audit' || isManager);
 
   const isPublic = publicPaths.some((p) => pathname.startsWith(p));
@@ -106,7 +108,8 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
 
     const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      if (!session) {
+      if (session) setUserId(session.user.id);
+      else {
         setAuthed(false);
         router.replace('/login');
       }
@@ -287,7 +290,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className="flex-1 min-w-0 lg:ml-64 pb-24 lg:pb-0">
         <div className="lg:hidden h-14" />
-        {children}
+        <Fragment key={userId}>{children}</Fragment>
       </main>
       <nav
         aria-label="Mobile navigation"
