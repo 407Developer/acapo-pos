@@ -6,7 +6,7 @@ export const admin = '00000000-0000-4000-8000-000000000001';
 export const cashier = '00000000-0000-4000-8000-000000000002';
 export const manager = '00000000-0000-4000-8000-000000000003';
 export const firstMigrations = ['base', '', 'auth', 'credit', 'restock'];
-export const currentMigrations = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'];
+export const currentMigrations = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8', 'v9'];
 export let db: PGlite;
 
 export function migrationSql(name: string) {

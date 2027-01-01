@@ -31,6 +31,7 @@ For a fresh Supabase database, run these files in SQL Editor in this order:
 10. `supabase-migration-v6.sql`
 11. `supabase-migration-v7.sql`
 12. `supabase-migration-v8.sql`
+13. `supabase-migration-v9.sql`
 
 Existing installations need only the files after the last one they applied; `SELECT version FROM schema_migrations` lists them from v2 on. Read [the v2 guide](docs/migration-v2.md) before applying v2 to existing data. Apply a migration before you deploy the app version that needs it. If you rerun v2, rerun every later file after it, in order. Migration files are committed for operator review; the app does not run them on startup.
 

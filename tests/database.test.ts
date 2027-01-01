@@ -43,6 +43,50 @@ describe('v2 migration and accounting', () => {
       currentMigrations.length,
     );
   });
+  it('records a sale made without internet on the day it was made, with the receipt number the customer got', async () => {
+    const stock = await product(10, 20, 40);
+    const key = '00000000-0000-4000-8000-000000000031';
+    const send = `SELECT process_checkout_cart(p_items=>'[{"product_id":"${stock}","quantity":2,"unit_price":40}]',
+      p_customer_name=>'Ada',p_checkout_key=>'${key}',p_sold_at=>now()-interval '2 days')`;
+    expect(await scalar(send)).toBe(key);
+    expect(await scalar(send)).toBe(key);
+    expect(
+      await scalar('SELECT stock_quantity FROM products WHERE id=$1', [stock]),
+    ).toBe(8);
+    expect(
+      await scalar(
+        "SELECT created_at=now()-interval '2 days' FROM transactions WHERE id=$1",
+        [key],
+      ),
+    ).toBe(true);
+  });
+  it('refuses a cart when the price of any product has changed', async () => {
+    const cheaper = await product(10, 20, 40);
+    const dearer = await product(10, 20, 100.1);
+    const send = (first: number, second: number) =>
+      `SELECT process_checkout_cart(p_items=>'[{"product_id":"${cheaper}","quantity":1,"unit_price":${first}},
+        {"product_id":"${dearer}","quantity":3,"unit_price":${second}}]',p_customer_name=>'Ada') IS NOT NULL`;
+    await fails(
+      send(70, 90.1),
+      [],
+      /The price of .+ was ₦(70\.00|90\.10), and it is now ₦(40\.00|100\.10)/,
+    );
+    expect(await scalar(send(40, 100.1))).toBe(true);
+  });
+  it('does not date a sale in the future or more than 30 days back', async () => {
+    const stock = await product();
+    const daysAgo = async (soldAt: string) => {
+      const id = await scalar(
+        `SELECT process_checkout_cart(p_items=>'[{"product_id":"${stock}","quantity":1}]',p_customer_name=>'Ada',p_sold_at=>${soldAt})`,
+      );
+      return scalar(
+        'SELECT extract(day FROM now()-created_at)::int FROM transactions WHERE id=$1',
+        [id],
+      );
+    };
+    expect(await daysAgo("now()+interval '2 days'")).toBe(0);
+    expect(await daysAgo("now()-interval '1 year'")).toBe(30);
+  });
   it('checks out multiple products atomically, aggregates duplicate lines, and retries idempotently', async () => {
     const a = await product(),
       b = await product(10, 20, 40);

@@ -126,6 +126,8 @@ describe('registration', () => {
   });
 });
 
+const beforeV8 = currentMigrations.slice(0, currentMigrations.indexOf('v8'));
+
 it('a new installation has no organization until somebody registers', async () => {
   const fresh = await emptyDatabase();
   for (const name of [...firstMigrations, ...currentMigrations])
@@ -146,7 +148,7 @@ it('a new installation has no organization until somebody registers', async () =
 
 it('refuses to guess who owns old records when no staff are left', async () => {
   const old = await emptyDatabase();
-  for (const name of [...firstMigrations, ...currentMigrations.slice(0, -1)])
+  for (const name of [...firstMigrations, ...beforeV8])
     await old.exec(migrationSql(name));
   await old.query('INSERT INTO auth.users(id) VALUES($1)', [owner]);
   await old.query(
@@ -157,9 +159,9 @@ it('refuses to guess who owns old records when no staff are left', async () => {
   const records = async () =>
     (await old.query('SELECT id FROM audit_trail ORDER BY id')).rows;
   const before = await records();
-  await expect(
-    old.exec(migrationSql(currentMigrations.at(-1)!)),
-  ).rejects.toThrow(/records but no staff/);
+  await expect(old.exec(migrationSql('v8'))).rejects.toThrow(
+    /records but no staff/,
+  );
   await old.exec('ROLLBACK');
   expect(await records()).toEqual(before);
   await old.close();
@@ -167,12 +169,12 @@ it('refuses to guess who owns old records when no staff are left', async () => {
 
 it('keeps an account that somebody added before there were staff', async () => {
   const old = await emptyDatabase();
-  for (const name of [...firstMigrations, ...currentMigrations.slice(0, -1)])
+  for (const name of [...firstMigrations, ...beforeV8])
     await old.exec(migrationSql(name));
   await old.exec("INSERT INTO accounts(id,name) VALUES('ACC_9','Savings')");
-  await expect(
-    old.exec(migrationSql(currentMigrations.at(-1)!)),
-  ).rejects.toThrow(/records but no staff/);
+  await expect(old.exec(migrationSql('v8'))).rejects.toThrow(
+    /records but no staff/,
+  );
   await old.exec('ROLLBACK');
   expect(
     (await old.query("SELECT name FROM accounts WHERE id='ACC_9'")).rows,
@@ -295,7 +297,7 @@ describe('two organizations', () => {
     ).toBe(before);
   });
 
-  it('can use the same request keys and payment references', async () => {
+  it('can use the same credit request keys and payment references, and sell with their own checkout key', async () => {
     const key = '00000000-0000-4000-8000-000000000201';
     const sale = "SELECT process_checkout_cart($1::jsonb,'Walk-in',$2)";
     const credit = 'SELECT record_credit_sale($1,$2,NULL,NULL,$3)';
@@ -306,7 +308,7 @@ describe('two organizations', () => {
       const stock = await product();
       const buyer = await customer('Chika');
       await db.exec('SET LOCAL ROLE authenticated');
-      await db.query(sale, [...cart(stock), key]);
+      await db.query(sale, [...cart(stock), user]);
       const sold = await scalar(credit, [...cart(stock, 2), buyer, key]);
       await db.query("SELECT record_credit_payment($1,10,'same')", [sold]);
       await db.query(giveBack, [sold, key]);
