@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
 import type jsPDF from 'jspdf';
 import { beforeEach, expect, it, vi } from 'vitest';
+vi.mock('@/lib/supabase', () => ({ supabase: {} }));
 import { generateReceipt } from '@/lib/receipt';
 
+const shop = { name: 'Ọlá Stores', receipt_footer: '' };
 const data = {
   title: 'INVOICE',
   id: '12345678-0000-4000-8000-000000000000',
@@ -25,7 +27,7 @@ function font(doc: jsPDF, style: string) {
 }
 
 it('uses a font that can draw the naira sign and Nigerian names', async () => {
-  const doc = await generateReceipt(data);
+  const doc = await generateReceipt(data, shop);
   for (const style of ['normal', 'bold']) {
     const glyphs = font(doc, style).metadata.cmap.unicode.codeMap;
     for (const letter of '₦ỌọẸẹṢṣáàńǹ')
@@ -34,13 +36,13 @@ it('uses a font that can draw the naira sign and Nigerian names', async () => {
 });
 
 it('continues a long list on more pages', async () => {
-  expect((await generateReceipt(data)).getNumberOfPages()).toBe(1);
+  expect((await generateReceipt(data, shop)).getNumberOfPages()).toBe(1);
   const items = Array.from({ length: 60 }, (_, i) => ({
     product_name: `Product ${i}`,
     quantity: 1,
     unit_price: 10,
   }));
-  expect((await generateReceipt({ ...data, items })).getNumberOfPages()).toBe(
-    3,
-  );
+  expect(
+    (await generateReceipt({ ...data, items }, shop)).getNumberOfPages(),
+  ).toBe(3);
 });

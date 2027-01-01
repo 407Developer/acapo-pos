@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Jobon Ltd — POS Financial Controls',
-  description: 'Accounting POS dashboard for Jobon Ltd',
+  title: 'Acapo POS',
+  description: 'Sales, stock and money controls for your shop',
 };
 
 export const viewport: Viewport = {
