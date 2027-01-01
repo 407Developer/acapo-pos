@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   download: vi.fn(),
   session: { user: { id: 'ada' }, access_token: 'ada-token' },
+  getSession: vi.fn(),
   sentAs: [] as string[],
 }));
 vi.mock('@/lib/supabase', () => ({
@@ -29,7 +30,7 @@ vi.mock('@/lib/supabase', () => ({
         },
       });
     },
-    auth: { getSession: async () => ({ data: { session: mocks.session } }) },
+    auth: { getSession: mocks.getSession },
   },
   signedInUser: () => mocks.session.user.id,
 }));
@@ -47,6 +48,9 @@ beforeEach(() => {
   mocks.sentAs = [];
   mocks.session = { user: { id: 'ada' }, access_token: 'ada-token' };
   mocks.rpc.mockResolvedValue({ error: null, status: 200 });
+  mocks.getSession.mockImplementation(async () => ({
+    data: { session: mocks.session },
+  }));
 });
 it('combines products in one checkout and prints a receipt with the number of the sale', async () => {
   render(<PosPage />);
@@ -270,6 +274,37 @@ it('does not send a saved sale that was removed in another tab', async () => {
   expect(screen.queryByText(/saved on this device/)).toBeNull();
   expect(mocks.rpc).toHaveBeenCalledOnce();
 });
+
+it.each(['removed', 'refused'])(
+  'does not send a saved sale that was %s in another tab while the session loads',
+  async (change) => {
+    mocks.rpc.mockResolvedValue(noInternet);
+    await sellTwoRice();
+    await screen.findByText(/1 sale is saved on this device/);
+    await sellTwoRice();
+    await screen.findByText(/2 sales are saved on this device/);
+    const sales = Object.entries(localStorage)
+      .filter(([name]) => name.startsWith('waiting-sale:'))
+      .map(([name, sale]) => ({ name, ...JSON.parse(sale) }))
+      .sort((a, b) => a.soldAt.localeCompare(b.soldAt));
+
+    let answer: (value: unknown) => void = () => {};
+    mocks.rpc.mockClear();
+    mocks.rpc.mockResolvedValue({ error: null, status: 200 });
+    mocks.getSession.mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    internetReturns();
+    const [{ name, ...sale }, other] = sales;
+    if (change === 'removed') localStorage.removeItem(name);
+    else localStorage.setItem(name, JSON.stringify({ ...sale, refused: 'No' }));
+    await act(async () => answer({ data: { session: mocks.session } }));
+    await waitFor(() => expect(mocks.rpc).toHaveBeenCalled());
+    expect(mocks.rpc.mock.calls.map(([, sent]) => sent.p_checkout_key)).toEqual(
+      [other.key],
+    );
+  },
+);
 
 it('keeps the sale when the app closes before the server answers', async () => {
   mocks.rpc.mockReturnValue(new Promise(() => {}));

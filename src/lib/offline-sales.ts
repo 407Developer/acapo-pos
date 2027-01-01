@@ -33,6 +33,9 @@ const waitingSales = () =>
     .map(([, sale]) => JSON.parse(sale) as WaitingSale)
     .sort((a, b) => a.soldAt.localeCompare(b.soldAt));
 
+const stillWaiting = (key: string) =>
+  waitingSales().find((sale) => sale.key === key && !sale.refused);
+
 const changed = () => window.dispatchEvent(new Event(CHANGED));
 
 function store(sale: WaitingSale) {
@@ -70,6 +73,7 @@ async function askServer(sale: WaitingSale, soldAt?: string) {
     data: { session },
   } = await supabase.auth.getSession();
   if (session?.user.id !== sale.userId) return noAnswer;
+  if (soldAt && !stillWaiting(sale.key)) return noAnswer;
   return supabase
     .rpc('process_checkout_cart', {
       p_items: sale.items.map(({ product_id, quantity, unit_price }) => ({
@@ -123,9 +127,10 @@ export async function sendWaitingSales(userId: string) {
   sending = true;
   try {
     for (const { key } of waitingSales()) {
-      const sale = waitingSales().find((waiting) => waiting.key === key);
-      if (sale?.userId !== userId || sale.refused) continue;
+      const sale = stillWaiting(key);
+      if (sale?.userId !== userId) continue;
       const result = await recordSale(sale, sale.soldAt);
+      if (result.noAnswer && !stillWaiting(key)) continue;
       if (result.noAnswer) return;
       if (!result.error) removeSale(sale.key);
       else if (!/^(P0001|2[23])/.test(result.error.code)) return;
