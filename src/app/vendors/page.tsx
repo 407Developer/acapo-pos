@@ -8,10 +8,11 @@ import {
   Plus,
   Edit2,
   Trash2,
-  X,
   Landmark,
   CheckCircle,
 } from 'lucide-react';
+import { Dialog } from '@/components/Dialog';
+import { Field, fieldClass } from '@/components/Field';
 import { twMerge } from 'tailwind-merge';
 import { apiFetch } from '@/lib/api-client';
 
@@ -125,7 +126,13 @@ export default function VendorsPage() {
       setEditingId(null);
       setForm(emptyForm);
     }
+    setMessage(null);
     setShowForm(true);
+  }
+
+  function closeForm() {
+    setMessage(null);
+    setShowForm(false);
   }
 
   async function resolveName() {
@@ -247,7 +254,7 @@ export default function VendorsPage() {
         </button>
       </div>
 
-      {message && (
+      {message && !showForm && (
         <div
           className={twMerge(
             'mb-4 p-3 rounded-lg text-sm',
@@ -268,50 +275,41 @@ export default function VendorsPage() {
       )}
 
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-surface rounded-2xl shadow-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">
-                {editingId ? 'Edit Vendor' : 'Add Vendor'}
-              </h3>
-              <button
-                aria-label="Close form"
-                onClick={() => setShowForm(false)}
-                className="p-1 hover:bg-gray-100 rounded"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="space-y-3">
-              <input
+        <Dialog
+          title={editingId ? 'Edit Vendor' : 'Add Vendor'}
+          busy={loading}
+          error={message?.text}
+          onClose={closeForm}
+        >
+          <div className="space-y-3">
+            <Field
+              label="Vendor / business name"
+              type="text"
+              value={form.name}
+              onChange={(e) => setField('name', e.target.value)}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                label="Phone"
                 type="text"
-                placeholder="Vendor / business name"
-                value={form.name}
-                onChange={(e) => setField('name', e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={form.phone}
+                onChange={(e) => setField('phone', e.target.value)}
               />
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  placeholder="Phone"
-                  value={form.phone}
-                  onChange={(e) => setField('phone', e.target.value)}
-                  className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                <input
-                  type="email"
-                  placeholder="Email"
-                  value={form.email}
-                  onChange={(e) => setField('email', e.target.value)}
-                  className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
+              <Field
+                label="Email"
+                type="email"
+                value={form.email}
+                onChange={(e) => setField('email', e.target.value)}
+              />
+            </div>
 
-              <div className="border-t border-gray-200 pt-3">
-                <p className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-1">
-                  <Landmark className="w-4 h-4" /> Settlement bank account
-                </p>
-                {banks.length > 0 ? (
+            <div className="border-t border-gray-200 pt-3">
+              <p className="text-sm font-medium text-gray-700 mb-2 flex items-center gap-1">
+                <Landmark className="w-4 h-4" /> Settlement bank account
+              </p>
+              {banks.length > 0 ? (
+                <label className="block text-sm font-medium text-gray-700">
+                  Bank
                   <select
                     value={form.bank_code}
                     onChange={(e) => {
@@ -323,7 +321,7 @@ export default function VendorsPage() {
                         bank_name: bank?.name ?? '',
                       }));
                     }}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className={fieldClass}
                   >
                     <option value="">Select bank</option>
                     {banks.map((bank) => (
@@ -335,29 +333,30 @@ export default function VendorsPage() {
                       </option>
                     ))}
                   </select>
-                ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      placeholder="Bank name"
-                      value={form.bank_name}
-                      onChange={(e) => setField('bank_name', e.target.value)}
-                      className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Bank code (e.g. 058)"
-                      value={form.bank_code}
-                      onChange={(e) => setField('bank_code', e.target.value)}
-                      className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    />
-                  </div>
-                )}
-                <div className="flex gap-2 mt-3">
-                  <input
+                </label>
+              ) : (
+                <div className="grid grid-cols-2 gap-3">
+                  <Field
+                    label="Bank name"
+                    type="text"
+                    value={form.bank_name}
+                    onChange={(e) => setField('bank_name', e.target.value)}
+                  />
+                  <Field
+                    label="Bank code"
+                    placeholder="e.g. 058"
+                    type="text"
+                    value={form.bank_code}
+                    onChange={(e) => setField('bank_code', e.target.value)}
+                  />
+                </div>
+              )}
+              <div className="flex items-end gap-2 mt-3">
+                <div className="flex-1 min-w-0">
+                  <Field
+                    label="Account number"
                     type="text"
                     inputMode="numeric"
-                    placeholder="Account number"
                     value={form.account_number}
                     onChange={(e) =>
                       setField(
@@ -366,55 +365,62 @@ export default function VendorsPage() {
                       )
                     }
                     maxLength={10}
-                    className="flex-1 border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
                   />
-                  <Button
-                    busy={resolving}
-                    onClick={resolveName}
-                    disabled={resolving}
-                    className="px-3 py-2 bg-secondary text-white rounded-lg text-sm font-medium hover:bg-secondary-hover disabled:opacity-50"
-                  >
-                    {resolving ? 'Checking...' : 'Verify'}
-                  </Button>
                 </div>
-                <div className="relative mt-3">
-                  <input
-                    type="text"
-                    placeholder="Account name (auto-filled)"
-                    value={form.account_name}
-                    onChange={(e) => setField('account_name', e.target.value)}
-                    className="w-full border border-gray-300 rounded-lg px-3 py-2 pr-9 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                  {form.account_name && (
-                    <CheckCircle className="w-5 h-5 text-green-500 absolute right-3 top-1/2 -translate-y-1/2" />
-                  )}
-                </div>
-                {selectedBank && (
-                  <p className="text-xs text-gray-500 mt-1">
-                    {selectedBank.name}
-                  </p>
-                )}
+                <Button
+                  busy={resolving}
+                  onClick={resolveName}
+                  disabled={resolving}
+                  className="min-h-11 px-3 py-2 bg-secondary text-white rounded-lg text-sm font-medium hover:bg-secondary-hover disabled:opacity-50"
+                >
+                  {resolving ? 'Checking...' : 'Verify'}
+                </Button>
               </div>
+              <label className="relative block mt-3 text-sm font-medium text-gray-700">
+                Account name (auto-filled)
+                <input
+                  type="text"
+                  value={form.account_name}
+                  onChange={(e) => setField('account_name', e.target.value)}
+                  className={twMerge(fieldClass, 'pr-9')}
+                />
+                {form.account_name && (
+                  <CheckCircle className="w-5 h-5 text-green-500 absolute right-3 bottom-3" />
+                )}
+              </label>
+              {selectedBank && (
+                <p className="text-xs text-gray-500 mt-1">
+                  {selectedBank.name}
+                </p>
+              )}
+            </div>
 
-              <input
-                type="text"
-                placeholder="Notes (optional)"
-                value={form.notes}
-                onChange={(e) => setField('notes', e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
+            <Field
+              label="Notes (optional)"
+              type="text"
+              value={form.notes}
+              onChange={(e) => setField('notes', e.target.value)}
+            />
 
+            <div className="flex gap-3 pt-1">
               <Button
                 busy={loading}
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-primary text-white py-2.5 rounded-lg font-medium hover:bg-primary-hover disabled:opacity-50"
+                className="flex-1 min-h-11 bg-primary text-white px-4 py-2 rounded-lg font-medium hover:bg-primary-hover disabled:opacity-50"
               >
                 {loading ? 'Saving...' : 'Save Vendor'}
               </Button>
+              <Button
+                disabled={loading}
+                onClick={closeForm}
+                className="flex-1 min-h-11 border rounded-lg px-4 py-2"
+              >
+                Cancel
+              </Button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
 
       <div className="bg-surface rounded-xl shadow-md overflow-x-auto">

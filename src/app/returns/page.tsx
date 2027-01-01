@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { Field } from '@/components/Field';
 import { supabase } from '@/lib/supabase';
 import { Button, PageSkeleton } from '@/components/Loading';
 import { Undo2 } from 'lucide-react';
@@ -153,16 +154,18 @@ export default function ReturnsPage() {
               setItemId('');
               void load(receipt);
             }}
-            className="flex flex-wrap gap-2"
+            className="flex items-end gap-2"
           >
-            <input
-              aria-label="Receipt transaction ID"
-              placeholder="Receipt transaction ID (optional)"
-              value={receipt}
-              onChange={(e) => setReceipt(e.target.value)}
-              className="border rounded-lg p-3 flex-1 min-w-0"
-            />
-            <Button className="border rounded-lg px-4">Find sale</Button>
+            <div className="flex-1 min-w-0">
+              <Field
+                label="Receipt transaction ID (optional)"
+                value={receipt}
+                onChange={(e) => setReceipt(e.target.value)}
+              />
+            </div>
+            <Button className="border rounded-lg px-4 min-h-11">
+              Find sale
+            </Button>
           </form>
           <form onSubmit={submitReturn} className="space-y-4">
             <label className="block">

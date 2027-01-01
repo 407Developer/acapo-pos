@@ -46,13 +46,13 @@ export function Dialog({
       onClose={(event) => {
         if (!event.currentTarget.open) onClose();
       }}
-      className="m-auto bg-surface text-foreground rounded-xl p-5 w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto space-y-4 outline-none backdrop:bg-black/50"
+      className="m-auto bg-surface text-foreground rounded-xl p-5 w-[calc(100%-2rem)] max-w-md max-h-[90dvh] overflow-y-auto scroll-pt-24 space-y-4 outline-none backdrop:bg-black/50"
     >
       <h2 className="font-semibold text-lg break-words">{title}</h2>
       {error && (
         <p
           role="alert"
-          className="p-3 rounded-lg text-sm bg-red-100 text-red-800"
+          className="sticky top-0 z-10 p-3 rounded-lg text-sm bg-red-100 text-red-800"
         >
           {error}
         </p>

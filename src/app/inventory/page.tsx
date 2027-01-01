@@ -2,9 +2,11 @@
 
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase';
-import { Package, Plus, Edit2, Trash2, X } from 'lucide-react';
+import { Package, Plus, Edit2, Trash2 } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
 import { Button, PageSkeleton } from '@/components/Loading';
+import { Dialog } from '@/components/Dialog';
+import { Field } from '@/components/Field';
 import { LoadError, StaleNotice } from '@/components/LoadError';
 import { isLowStock } from '@/lib/stock';
 import { useLiveData } from '@/lib/use-live-data';
@@ -64,7 +66,13 @@ export default function InventoryPage() {
       setSellPrice('');
       setStock('');
     }
+    setMessage(null);
     setShowForm(true);
+  }
+
+  function closeForm() {
+    setMessage(null);
+    setShowForm(false);
   }
 
   async function handleSave() {
@@ -147,7 +155,7 @@ export default function InventoryPage() {
       </div>
 
       {loadError && <StaleNotice />}
-      {message && (
+      {message && !showForm && (
         <div
           className={twMerge(
             'mb-4 p-3 rounded-lg text-sm',
@@ -166,70 +174,73 @@ export default function InventoryPage() {
       </p>
       {/* Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-surface rounded-2xl shadow-xl p-6 w-full max-w-md">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="text-lg font-semibold">
-                {editing ? 'Edit Product' : 'Add Product'}
-              </h3>
-              <button
-                aria-label="Close form"
-                onClick={() => setShowForm(false)}
-                className="p-1 hover:bg-gray-100 rounded"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="space-y-3">
-              <input
-                type="text"
-                placeholder="Product name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <input
-                type="text"
-                placeholder="SKU (e.g. FLR-OAK-01)"
-                value={sku}
-                onChange={(e) => setSku(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-              <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="number"
-                  placeholder="Cost price (₦)"
-                  value={costPrice}
-                  onChange={(e) => setCostPrice(e.target.value)}
-                  className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-                <input
-                  type="number"
-                  placeholder="Sell price (₦)"
-                  value={sellPrice}
-                  onChange={(e) => setSellPrice(e.target.value)}
-                  className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              <input
+        <Dialog
+          title={editing ? 'Edit Product' : 'Add Product'}
+          busy={loading}
+          error={message?.text}
+          onClose={closeForm}
+        >
+          <div className="space-y-3">
+            <Field
+              label="Product name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <Field
+              label="SKU (product code)"
+              placeholder="e.g. FLR-OAK-01"
+              type="text"
+              value={sku}
+              onChange={(e) => setSku(e.target.value)}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Field
+                label="Cost price (₦)"
+                inputMode="decimal"
                 type="number"
-                placeholder="Stock quantity"
-                disabled={!!editing}
-                value={stock}
-                onChange={(e) => setStock(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                value={costPrice}
+                onChange={(e) => setCostPrice(e.target.value)}
               />
+              <Field
+                label="Sell price (₦)"
+                inputMode="decimal"
+                type="number"
+                value={sellPrice}
+                onChange={(e) => setSellPrice(e.target.value)}
+              />
+            </div>
+            <Field
+              label={
+                editing
+                  ? 'Stock quantity (change it in Returns & Adjustments)'
+                  : 'Stock quantity'
+              }
+              inputMode="numeric"
+              type="number"
+              disabled={!!editing}
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+            />
+            <div className="flex gap-3 pt-1">
               <Button
                 busy={loading}
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-primary text-white py-2.5 rounded-lg font-medium hover:bg-primary-hover disabled:opacity-50"
+                className="flex-1 min-h-11 bg-primary text-white px-4 py-2 rounded-lg font-medium hover:bg-primary-hover disabled:opacity-50"
               >
                 {loading ? 'Saving...' : 'Save Product'}
               </Button>
+              <Button
+                disabled={loading}
+                onClick={closeForm}
+                className="flex-1 min-h-11 border rounded-lg px-4 py-2"
+              >
+                Cancel
+              </Button>
             </div>
           </div>
-        </div>
+        </Dialog>
       )}
 
       {/* Product Table */}
