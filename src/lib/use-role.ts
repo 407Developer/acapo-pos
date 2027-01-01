@@ -8,15 +8,16 @@ export function useRole(viewer: string | boolean = true) {
   const [role, setRole] = useState<string | null>(null);
   useEffect(() => {
     if (!viewer) return;
-    let active = true;
+    let latest = 0;
     async function load() {
+      const request = ++latest;
       const { data, error } = await supabase.rpc('app_role');
-      if (active && !error) setRole(data);
+      if (request === latest && !error) setRole(data);
     }
     load();
     window.addEventListener(ORGANIZATION_CHANGED, load);
     return () => {
-      active = false;
+      latest++;
       window.removeEventListener(ORGANIZATION_CHANGED, load);
       setRole(null);
     };

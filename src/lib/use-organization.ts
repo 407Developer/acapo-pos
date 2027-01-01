@@ -16,18 +16,19 @@ export function useOrganization(viewer: string | boolean = true) {
   const [organization, setOrganization] = useState<Organization | null>();
   useEffect(() => {
     if (!viewer) return;
-    let active = true;
+    let latest = 0;
     async function load() {
+      const request = ++latest;
       const { data, error } = await supabase
         .from('organizations')
         .select('id,name,receipt_footer,online_payments')
         .maybeSingle();
-      if (active && !error) setOrganization(data);
+      if (request === latest && !error) setOrganization(data);
     }
     load();
     window.addEventListener(ORGANIZATION_CHANGED, load);
     return () => {
-      active = false;
+      latest++;
       window.removeEventListener(ORGANIZATION_CHANGED, load);
       setOrganization(undefined);
     };
