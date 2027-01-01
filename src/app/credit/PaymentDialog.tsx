@@ -110,7 +110,7 @@ export function PaymentDialog({
           />
           <Button
             busy={busy}
-            className="w-full min-h-11 bg-blue-600 text-white rounded-lg px-4 py-2"
+            className="w-full min-h-11 bg-primary text-white rounded-lg px-4 py-2"
           >
             Record payment
           </Button>

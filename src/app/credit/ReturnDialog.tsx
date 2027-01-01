@@ -110,7 +110,7 @@ export function ReturnDialog({
           <Button
             busy={busy}
             disabled={!reason.trim()}
-            className="flex-1 min-h-11 bg-blue-600 text-white rounded-lg px-4 py-2 disabled:opacity-50"
+            className="flex-1 min-h-11 bg-primary text-white rounded-lg px-4 py-2 disabled:opacity-50"
           >
             Record return
           </Button>

@@ -108,7 +108,7 @@ export default function CustomersPage() {
         <Button
           disabled={!!opening}
           onClick={() => setDialog({})}
-          className={`${actionClass} bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50`}
+          className={`${actionClass} bg-primary text-white hover:bg-primary-hover disabled:opacity-50`}
         >
           <Plus className="w-4 h-4" /> Add customer
         </Button>
@@ -132,7 +132,7 @@ export default function CustomersPage() {
         </p>
       )}
 
-      <div className="bg-white rounded-xl shadow-md">
+      <div className="bg-surface rounded-xl shadow-md">
         <div className="p-4 space-y-3 border-b border-gray-200">
           <div className="max-w-md">
             <Field

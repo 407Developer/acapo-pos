@@ -93,7 +93,7 @@ export function CustomerDialog({
         <div className="flex gap-3">
           <Button
             busy={busy}
-            className="flex-1 min-h-11 bg-blue-600 text-white rounded-lg px-4 py-2"
+            className="flex-1 min-h-11 bg-primary text-white rounded-lg px-4 py-2"
           >
             Save customer
           </Button>

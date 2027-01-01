@@ -9,6 +9,7 @@ import { verifyBrowserSession } from '@/lib/session';
 import { useRole } from '@/lib/use-role';
 import { twMerge } from 'tailwind-merge';
 import { Button, PageSkeleton } from '@/components/Loading';
+import ThemeSwitch from '@/components/ThemeSwitch';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -157,7 +158,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-gray-50 flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex flex-col w-64 bg-white border-r border-gray-200 fixed h-full">
+      <aside className="hidden lg:flex flex-col w-64 bg-surface border-r border-gray-200 fixed h-full">
         <div className="p-6 border-b border-gray-200">
           <h1 className="text-xl font-bold text-gray-900">Jobon Ltd</h1>
           <p className="text-xs text-gray-500 mt-1">Financial Controls</p>
@@ -184,6 +185,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="p-4 border-t border-gray-200">
+          <ThemeSwitch />
           <Button
             busy={loggingOut}
             onClick={handleLogout}
@@ -196,7 +198,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* Mobile Header */}
-      <div className="lg:hidden fixed top-0 left-0 right-0 bg-white border-b border-gray-200 z-50 px-4 py-3 flex items-center justify-between">
+      <div className="lg:hidden fixed top-0 left-0 right-0 bg-surface border-b border-gray-200 z-50 px-4 py-3 flex items-center justify-between">
         <h1 className="text-lg font-bold text-gray-900">Jobon Ltd</h1>
         <button
           aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'}
@@ -219,7 +221,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
           onClick={() => setMobileOpen(false)}
         >
           <div
-            className="w-72 max-w-[90vw] bg-white h-full overflow-y-auto pb-24 p-4"
+            className="w-72 max-w-[90vw] bg-surface h-full overflow-y-auto pb-24 p-4"
             onClick={(e) => e.stopPropagation()}
           >
             <nav className="space-y-1 mt-12">
@@ -243,10 +245,13 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
                 );
               })}
             </nav>
+            <div className="mt-4">
+              <ThemeSwitch />
+            </div>
             <Button
               busy={loggingOut}
               onClick={handleLogout}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 w-full mt-4"
+              className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 w-full"
             >
               <LogOut className="w-5 h-5" />
               Sign Out
@@ -262,7 +267,7 @@ export default function Sidebar({ children }: { children: React.ReactNode }) {
       </main>
       <nav
         aria-label="Mobile navigation"
-        className="mobile-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-50 grid grid-cols-5 border-t border-gray-200 bg-white"
+        className="mobile-bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-50 grid grid-cols-5 border-t border-gray-200 bg-surface"
       >
         {[navItems[0], navItems[1], navItems[2], navItems[6]].map((item) => (
           <Link

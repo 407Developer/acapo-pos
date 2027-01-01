@@ -113,13 +113,13 @@ export default function ApprovalsPage() {
         />
       )}
       {!requests.length && (
-        <p className="p-6 bg-white rounded-xl">No approval requests yet.</p>
+        <p className="p-6 bg-surface rounded-xl">No approval requests yet.</p>
       )}
       <div className="space-y-4">
         {requests.map((r) => (
           <article
             key={r.id}
-            className="bg-white rounded-xl border border-slate-200 p-5"
+            className="bg-surface rounded-xl border border-slate-200 p-5"
           >
             <div className="flex flex-wrap justify-between gap-4">
               <div className="min-w-0">
@@ -149,7 +149,7 @@ export default function ApprovalsPage() {
                         onClick={() =>
                           setDecision({ id: r.id, approve: true, payout: true })
                         }
-                        className="px-4 py-3 rounded-lg bg-blue-600 text-white"
+                        className="px-4 py-3 rounded-lg bg-primary text-white"
                       >
                         Approve & pay
                       </Button>

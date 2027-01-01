@@ -7,7 +7,7 @@ export default function ErrorPage({ retry }: { retry: () => void }) {
       <p className="mb-4">Check your connection and try again.</p>
       <Button
         onClick={retry}
-        className="rounded-lg bg-blue-600 text-white px-4 py-3"
+        className="rounded-lg bg-primary text-white px-4 py-3"
       >
         Try again
       </Button>

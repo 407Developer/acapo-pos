@@ -152,7 +152,7 @@ export default function ExpensesPage() {
       )}
 
       {/* Expense Form */}
-      <div className="bg-white rounded-xl shadow-md p-6 mb-6 max-w-2xl">
+      <div className="bg-surface rounded-xl shadow-md p-6 mb-6 max-w-2xl">
         <h2 className="text-lg font-semibold text-gray-900 mb-4">
           Request Expense Payment
         </h2>
@@ -199,7 +199,7 @@ export default function ExpensesPage() {
           onClick={handleExpense}
           disabled={loading}
           className={twMerge(
-            'bg-orange-600 text-white px-6 py-2.5 rounded-lg font-medium hover:bg-orange-700 disabled:opacity-50',
+            'bg-warning text-white px-6 py-2.5 rounded-lg font-medium hover:bg-warning-hover disabled:opacity-50',
           )}
         >
           {loading ? 'Recording...' : 'Record Expense'}
@@ -207,7 +207,7 @@ export default function ExpensesPage() {
       </div>
 
       {/* Summary */}
-      <div className="bg-white rounded-xl shadow-md p-5 mb-6 max-w-2xl">
+      <div className="bg-surface rounded-xl shadow-md p-5 mb-6 max-w-2xl">
         <p className="text-sm text-gray-500">Total Expenses (Recent)</p>
         <p className="text-2xl font-bold text-orange-600">
           ₦{totalExpenses.toLocaleString('en-NG', { minimumFractionDigits: 2 })}
@@ -215,7 +215,7 @@ export default function ExpensesPage() {
       </div>
 
       {/* Expense List */}
-      <div className="bg-white rounded-xl shadow-md overflow-hidden">
+      <div className="bg-surface rounded-xl shadow-md overflow-hidden">
         <table className="w-full">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50">

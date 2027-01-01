@@ -146,7 +146,7 @@ export default function SettingsPage() {
       )}
 
       {/* Add User */}
-      <div className="bg-white rounded-xl shadow-md p-6 mb-6 max-w-2xl">
+      <div className="bg-surface rounded-xl shadow-md p-6 mb-6 max-w-2xl">
         <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
           <UserPlus className="w-5 h-5" />
           Add Team Member
@@ -200,7 +200,7 @@ export default function SettingsPage() {
             busy={loading}
             onClick={handleCreateUser}
             disabled={loading}
-            className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+            className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-primary-hover disabled:opacity-50"
           >
             {loading ? 'Creating...' : 'Create User'}
           </Button>
@@ -208,7 +208,7 @@ export default function SettingsPage() {
       </div>
 
       {/* User List */}
-      <div className="bg-white rounded-xl shadow-md overflow-hidden">
+      <div className="bg-surface rounded-xl shadow-md overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-200">
           <h2 className="text-lg font-semibold text-gray-900">Team Members</h2>
         </div>

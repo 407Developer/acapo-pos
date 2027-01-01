@@ -215,7 +215,7 @@ export default function HistoryPage() {
                   {txs.map((tx) => (
                     <div
                       key={tx.id}
-                      className="bg-white border border-gray-200 rounded-lg p-4"
+                      className="bg-surface border border-gray-200 rounded-lg p-4"
                     >
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">

@@ -51,7 +51,7 @@ export default function PinVerify({
           <Button
             busy={busy}
             disabled={pin.length !== 4}
-            className="flex-1 bg-blue-600 text-white rounded-lg p-3"
+            className="flex-1 bg-primary text-white rounded-lg p-3"
           >
             Confirm
           </Button>

@@ -241,7 +241,7 @@ export default function VendorsPage() {
         </h1>
         <button
           onClick={() => openForm()}
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 hover:bg-blue-700"
+          className="bg-primary text-white px-4 py-2 rounded-lg font-medium flex items-center gap-2 hover:bg-primary-hover"
         >
           <Plus className="w-4 h-4" /> Add Vendor
         </button>
@@ -269,7 +269,7 @@ export default function VendorsPage() {
 
       {showForm && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl shadow-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <div className="bg-surface rounded-2xl shadow-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold">
                 {editingId ? 'Edit Vendor' : 'Add Vendor'}
@@ -372,7 +372,7 @@ export default function VendorsPage() {
                     busy={resolving}
                     onClick={resolveName}
                     disabled={resolving}
-                    className="px-3 py-2 bg-gray-900 text-white rounded-lg text-sm font-medium hover:bg-gray-800 disabled:opacity-50"
+                    className="px-3 py-2 bg-secondary text-white rounded-lg text-sm font-medium hover:bg-secondary-hover disabled:opacity-50"
                   >
                     {resolving ? 'Checking...' : 'Verify'}
                   </Button>
@@ -408,7 +408,7 @@ export default function VendorsPage() {
                 busy={loading}
                 onClick={handleSave}
                 disabled={loading}
-                className="w-full bg-blue-600 text-white py-2.5 rounded-lg font-medium hover:bg-blue-700 disabled:opacity-50"
+                className="w-full bg-primary text-white py-2.5 rounded-lg font-medium hover:bg-primary-hover disabled:opacity-50"
               >
                 {loading ? 'Saving...' : 'Save Vendor'}
               </Button>
@@ -417,7 +417,7 @@ export default function VendorsPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl shadow-md overflow-x-auto">
+      <div className="bg-surface rounded-xl shadow-md overflow-x-auto">
         <table className="w-full min-w-[700px]">
           <thead>
             <tr className="border-b border-gray-200 bg-gray-50">

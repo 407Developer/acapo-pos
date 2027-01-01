@@ -304,7 +304,7 @@ function CreditSales() {
           ['Collected', 'credit_collected', 'text-green-600'],
           ['Bad debt (written off)', 'bad_debt', 'text-gray-700'],
         ].map(([label, key, color]) => (
-          <div key={key} className="bg-white rounded-xl shadow-md p-4">
+          <div key={key} className="bg-surface rounded-xl shadow-md p-4">
             <dt className="text-sm text-gray-500">{label}</dt>
             <dd
               className={twMerge(
@@ -332,7 +332,7 @@ function CreditSales() {
         }
       />
 
-      <div className="bg-white rounded-xl shadow-md">
+      <div className="bg-surface rounded-xl shadow-md">
         <div className="p-4 space-y-3 border-b border-gray-200">
           {customerId && (
             <p className="flex flex-wrap items-center gap-x-3 text-sm">
@@ -371,7 +371,7 @@ function CreditSales() {
                 className={twMerge(
                   'min-h-11 px-4 rounded-full text-sm font-medium',
                   filter === key
-                    ? 'bg-blue-600 text-white'
+                    ? 'bg-primary text-white'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200',
                 )}
               >

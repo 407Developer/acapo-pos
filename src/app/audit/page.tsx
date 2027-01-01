@@ -132,7 +132,7 @@ export default function AuditPage() {
     return (
       <div className="p-4 sm:p-6">
         <h1 className="text-2xl font-bold mb-4">Audit Trail</h1>
-        <p className="bg-white rounded-xl p-6">
+        <p className="bg-surface rounded-xl p-6">
           Only managers and admins can see the audit trail.
         </p>
       </div>
@@ -153,7 +153,7 @@ export default function AuditPage() {
           busy={exporting}
           disabled={!total}
           onClick={exportCsv}
-          className="inline-flex items-center gap-2 min-h-11 border rounded-lg px-4 bg-white disabled:opacity-50"
+          className="inline-flex items-center gap-2 min-h-11 border rounded-lg px-4 bg-surface disabled:opacity-50"
         >
           <Download className="size-4" />
           Export CSV
@@ -216,7 +216,7 @@ export default function AuditPage() {
           busy={busy && datesChosen}
           disabled={!datesChosen}
           onClick={() => setRefresh((n) => n + 1)}
-          className="col-span-2 lg:col-span-1 min-h-11 border rounded-lg px-4 bg-white"
+          className="col-span-2 lg:col-span-1 min-h-11 border rounded-lg px-4 bg-surface"
         >
           Refresh
         </Button>
@@ -228,12 +228,12 @@ export default function AuditPage() {
         </p>
       )}
       {!datesChosen && (
-        <p className="p-6 bg-white rounded-xl">
+        <p className="p-6 bg-surface rounded-xl">
           Choose both dates to see the audit trail.
         </p>
       )}
       {result && !total && (
-        <p className="p-6 bg-white rounded-xl">
+        <p className="p-6 bg-surface rounded-xl">
           Nothing happened in this period with these filters.
         </p>
       )}
@@ -244,7 +244,7 @@ export default function AuditPage() {
           return (
             <li
               key={event.at + event.actor_id}
-              className="bg-white rounded-xl border p-4"
+              className="bg-surface rounded-xl border p-4"
             >
               <p className="font-medium break-words">{eventTitle(event)}</p>
               <p className="text-sm text-slate-500 mt-1">

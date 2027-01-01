@@ -157,7 +157,7 @@ export default function PosPage() {
         </Button>
       )}
       <fieldset disabled={busy} className="grid lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-xl shadow-sm p-5 space-y-4">
+        <div className="bg-surface rounded-xl shadow-sm p-5 space-y-4">
           <label className="block">
             Customer name
             <input
@@ -210,7 +210,7 @@ export default function PosPage() {
             Add to cart
           </Button>
         </div>
-        <div className="bg-white rounded-xl shadow-sm p-5">
+        <div className="bg-surface rounded-xl shadow-sm p-5">
           <h2 className="font-semibold mb-4">Cart · {cart.length} item(s)</h2>
           {!cart.length && (
             <p className="text-slate-500 py-8">Add products to start a sale.</p>
@@ -250,7 +250,7 @@ export default function PosPage() {
             busy={busy}
             disabled={!cart.length || !customer.trim()}
             onClick={checkout}
-            className="w-full bg-blue-600 text-white rounded-lg p-3 font-semibold"
+            className="w-full bg-primary text-white rounded-lg p-3 font-semibold"
           >
             {busy ? 'Processing sale…' : 'Checkout & print receipt'}
           </Button>

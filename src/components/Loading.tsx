@@ -45,7 +45,7 @@ export function PageSkeleton() {
           <div key={i} className="h-28 rounded-xl bg-slate-200 animate-pulse" />
         ))}
       </div>
-      <div className="rounded-xl bg-white p-4 space-y-4">
+      <div className="rounded-xl bg-surface p-4 space-y-4">
         {Array.from({ length: 6 }, (_, i) => (
           <div key={i} className="h-10 rounded bg-slate-100 animate-pulse" />
         ))}
