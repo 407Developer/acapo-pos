@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   verify: vi.fn(),
   verifyTransfer: vi.fn(),
   rpc: vi.fn(),
+  serviceClient: vi.fn(),
 }));
 vi.mock('@/lib/paystack', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/paystack')>()),
@@ -13,7 +14,7 @@ vi.mock('@/lib/paystack', async (importOriginal) => ({
   parseCreditReference: () => '00000000-0000-4000-8000-000000000001',
 }));
 vi.mock('@/lib/server-auth', () => ({
-  serviceClient: () => ({ rpc: mocks.rpc }),
+  serviceClient: mocks.serviceClient,
   errorResponse: (e: Error) =>
     Response.json({ error: e.message }, { status: 500 }),
 }));
@@ -24,8 +25,26 @@ const request = (event = 'charge.success') =>
     method: 'POST',
     body: JSON.stringify({ event, data: { reference: 'fixture' } }),
   });
+let rows: Record<string, { organization_id: string }>;
 beforeEach(() => {
   vi.clearAllMocks();
+  rows = {
+    credit_sales: { organization_id: 'org1' },
+    approval_requests: { organization_id: 'org2' },
+  };
+  mocks.serviceClient.mockImplementation(() => ({
+    rpc: mocks.rpc,
+    from: (table: string) => {
+      const result = async () => ({ data: rows[table] ?? null, error: null });
+      const query = {
+        select: () => query,
+        eq: () => query,
+        single: result,
+        maybeSingle: result,
+      };
+      return query;
+    },
+  }));
   mocks.signature.mockReturnValue(true);
   mocks.rpc.mockResolvedValue({ error: null });
   mocks.verify.mockResolvedValue({
@@ -48,6 +67,7 @@ it('records verified partial receipts with the reference as idempotency key', as
     p_amount: 25,
     p_reference: 'fixture',
   });
+  expect(mocks.serviceClient).toHaveBeenLastCalledWith('org1');
 });
 it('rejects wrong currency and credit metadata', async () => {
   mocks.verify.mockResolvedValue({
@@ -76,4 +96,11 @@ it('reconciles verified payout reversals', async () => {
     p_status: 'reversed',
     p_amount: 150,
   });
+  expect(mocks.serviceClient).toHaveBeenLastCalledWith('org2');
+});
+it('leaves a payout that no organization made alone', async () => {
+  rows = {};
+  expect((await POST(request('transfer.success'))).status).toBe(200);
+  expect(mocks.verifyTransfer).not.toHaveBeenCalled();
+  expect(mocks.rpc).not.toHaveBeenCalled();
 });

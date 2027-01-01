@@ -36,6 +36,7 @@ afterEach(() => {
 beforeEach(() => {
   vi.useFakeTimers();
   rows = {
+    organizations: [{ id: 'org1', online_payments: true }],
     products: [product(8)],
     vendors: [],
     restock_orders: [],

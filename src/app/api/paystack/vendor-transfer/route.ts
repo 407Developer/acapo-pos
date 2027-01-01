@@ -4,17 +4,24 @@ import {
   resolveAccount,
 } from '@/lib/paystack';
 import { sendPayout, settlePayout } from '@/lib/payout';
-import { ApiError, errorResponse, requireStaff } from '@/lib/server-auth';
+import {
+  ApiError,
+  errorResponse,
+  requireOnlinePayments,
+  requireStaff,
+} from '@/lib/server-auth';
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   try {
-    const { db } = await requireStaff(request, true);
+    const { db, profile } = await requireStaff(request, true);
+    await requireOnlinePayments(db, profile.organization_id);
     const { restock_order_id } = await request.json();
     const { data: order, error } = await db
       .from('restock_orders')
       .select('*')
       .eq('id', restock_order_id)
+      .eq('organization_id', profile.organization_id)
       .single();
     if (error || !order) throw new ApiError('Restock order not found', 404);
     // A processing request is reconciled using its original reference; never send
@@ -39,6 +46,7 @@ export async function POST(request: Request) {
       .from('vendors')
       .select('*')
       .eq('id', order.vendor_id)
+      .eq('organization_id', profile.organization_id)
       .single();
     if (!vendor?.bank_code || !/^\d{10}$/.test(vendor.account_number || ''))
       throw new ApiError('Vendor bank details are required');

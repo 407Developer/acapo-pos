@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { eventTitle, type AuditEvent } from '@/lib/audit';
 import {
   actAs,
+  actAsServer,
   admin,
   cashier,
   db,
@@ -25,10 +26,6 @@ async function count(action: string) {
   return Number(
     await scalar('SELECT count(*) FROM audit_trail WHERE action=$1', [action]),
   );
-}
-
-async function asServer() {
-  await db.exec('SET LOCAL "request.jwt.claim.role"=\'service_role\'');
 }
 
 async function later() {
@@ -64,7 +61,7 @@ describe('sign-ins', () => {
     await db.query("UPDATE auth.users SET email='ada@shop.ng' WHERE id=$1", [
       cashier,
     ]);
-    await asServer();
+    await actAsServer();
     const attempt = (email: string) =>
       db.query('SELECT record_failed_login($1)', [email]);
     await attempt('stranger@shop.ng');
@@ -97,7 +94,7 @@ describe('sign-ins', () => {
 });
 
 it('records one block when somebody passes the PIN limit', async () => {
-  await asServer();
+  await actAsServer();
   const allowed = [];
   for (let i = 0; i < 8; i++)
     allowed.push(await scalar('SELECT consume_pin_attempt($1)', [manager]));
@@ -109,7 +106,7 @@ it('records one block when somebody passes the PIN limit', async () => {
 
 it('keeps the PIN limit when the block cannot be recorded', async () => {
   await db.exec('ALTER TABLE audit_trail RENAME TO audit_trail_away');
-  await asServer();
+  await actAsServer();
   const allowed = [];
   for (let i = 0; i < 7; i++)
     allowed.push(await scalar('SELECT consume_pin_attempt($1)', [manager]));

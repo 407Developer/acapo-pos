@@ -10,7 +10,7 @@ vi.mock('@/lib/server-auth', async (importOriginal) => ({
   requireStaff: async () => ({
     db: { from: mocks.from, rpc: mocks.rpc },
     user: { id: 'u1' },
-    profile: { pin_hash: 'hash' },
+    profile: { pin_hash: 'hash', organization_id: 'org1' },
   }),
   verifyManagerPin: async () => undefined,
 }));
@@ -18,6 +18,7 @@ import { POST as payVendor } from '@/app/api/paystack/vendor-transfer/route';
 import { POST as approve } from '@/app/api/approvals/route';
 
 const rows: Record<string, object> = {
+  organizations: { id: 'org1', online_payments: true },
   restock_orders: {
     id: 'o1',
     vendor_id: 'v1',
@@ -78,10 +79,15 @@ beforeEach(() => {
   vi.stubEnv('PAYSTACK_SECRET_KEY', 'test-secret');
   vi.stubGlobal('fetch', mocks.fetch);
   mocks.from.mockImplementation((name: string) => ({
-    select: () => ({
-      eq: () => ({ single: async () => ({ data: rows[name], error: null }) }),
-    }),
+    select() {
+      return this;
+    },
+    eq() {
+      return this;
+    },
+    single: async () => ({ data: rows[name], error: null }),
   }));
+  rows.organizations = { id: 'org1', online_payments: true };
   mocks.rpc.mockResolvedValue({ data: 'ref_1', error: null });
   lookup = async () => refused('Transfer not found', 404);
   mocks.fetch.mockImplementation(async (url: string) => {
@@ -170,5 +176,19 @@ it.each(['abandoned', 'blocked', 'rejected'])(
     transfer = async () => sent({ status });
     await post(payVendor, { restock_order_id: 'o1' });
     expect(mocks.rpc).toHaveBeenLastCalledWith('reconcile_payout', released);
+  },
+);
+
+it.each(routes)(
+  'sends no %s for an organization without online payments',
+  async (_, route, body) => {
+    rows.organizations = { id: 'org1', online_payments: false };
+    const response = await post(route, body);
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toBe(
+      'Online payments are not set up for your organization',
+    );
+    expect(mocks.rpc).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
   },
 );

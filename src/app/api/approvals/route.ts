@@ -1,6 +1,7 @@
 import {
   ApiError,
   errorResponse,
+  requireOnlinePayments,
   requireStaff,
   verifyManagerPin,
 } from '@/lib/server-auth';
@@ -21,6 +22,7 @@ export async function POST(request: Request) {
       .from('approval_requests')
       .select('*')
       .eq('id', id)
+      .eq('organization_id', profile.organization_id)
       .single();
     if (!row) throw new ApiError('Request not found', 404);
     if (check_status) {
@@ -36,6 +38,7 @@ export async function POST(request: Request) {
     await verifyManagerPin(db, user.id, profile.pin_hash, pin);
     let recipient: string | undefined;
     if (approve && payout) {
+      await requireOnlinePayments(db, profile.organization_id);
       if (!row.account_number || !row.bank_code)
         throw new ApiError('Payee bank details required');
       const account = await resolveAccount(row.account_number, row.bank_code);

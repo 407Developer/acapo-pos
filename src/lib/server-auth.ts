@@ -9,7 +9,7 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export function serviceClient() {
+export function serviceClient(organizationId?: string) {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!key)
     throw new ApiError('Server database credentials are not configured', 503);
@@ -19,25 +19,44 @@ export function serviceClient() {
       autoRefreshToken: false,
       detectSessionInUrl: false,
     },
+    global: {
+      headers: organizationId ? { 'x-organization-id': organizationId } : {},
+    },
   });
 }
 export async function requireStaff(request: Request, manager = false) {
   const token = request.headers.get('authorization')?.replace(/^Bearer /i, '');
   if (!token) throw new ApiError('Sign in to continue', 401);
-  const db = serviceClient();
+  const server = serviceClient();
   const {
     data: { user },
     error,
-  } = await db.auth.getUser(token);
+  } = await server.auth.getUser(token);
   if (error || !user) throw new ApiError('Session expired', 401);
-  const { data: profile } = await db
+  const { data: profile } = await server
     .from('user_profiles')
-    .select('id,role,pin_hash')
+    .select('id,role,pin_hash,organization_id')
     .eq('id', user.id)
+    .eq('active', true)
     .maybeSingle();
   if (!profile || (manager && !['admin', 'manager'].includes(profile.role)))
     throw new ApiError('Permission denied', 403);
-  return { db, user, profile };
+  return { db: serviceClient(profile.organization_id), user, profile };
+}
+export async function requireOnlinePayments(
+  db: ReturnType<typeof serviceClient>,
+  organizationId: string,
+) {
+  const { data } = await db
+    .from('organizations')
+    .select('online_payments')
+    .eq('id', organizationId)
+    .single();
+  if (!data?.online_payments)
+    throw new ApiError(
+      'Online payments are not set up for your organization',
+      403,
+    );
 }
 export async function verifyManagerPin(
   db: ReturnType<typeof serviceClient>,

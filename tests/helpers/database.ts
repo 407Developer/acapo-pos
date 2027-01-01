@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect } from 'vitest';
 export const admin = '00000000-0000-4000-8000-000000000001';
 export const cashier = '00000000-0000-4000-8000-000000000002';
 export const manager = '00000000-0000-4000-8000-000000000003';
-export const currentMigrations = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7'];
+export const currentMigrations = ['v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'];
 export let db: PGlite;
 
 export function migrationSql(name: string) {
@@ -43,7 +43,20 @@ export async function fails(
 }
 
 export async function actAs(userId: string) {
-  await db.exec(`SET LOCAL "request.jwt.claim.sub"='${userId}'`);
+  await db.exec(
+    `SET LOCAL "request.jwt.claim.sub"='${userId}'; SET LOCAL "request.jwt.claim.role"='authenticated'`,
+  );
+}
+
+export async function actAsServer(organizationId?: string) {
+  organizationId ??= await scalar(
+    "SELECT id FROM organizations WHERE name='Jobon Ltd'",
+  );
+  await db.query(
+    `SELECT set_config('request.jwt.claim.role','service_role',true),set_config('request.jwt.claim.sub','',true),
+      set_config('request.headers',$1,true)`,
+    [JSON.stringify({ 'x-organization-id': organizationId })],
+  );
 }
 
 export async function product(stock = 10, cost = 60, sell = 100) {

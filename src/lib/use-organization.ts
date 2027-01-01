@@ -1,0 +1,40 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { supabase } from './supabase';
+
+const changed = 'organization-changed';
+
+type Organization = {
+  id: string;
+  name: string;
+  receipt_footer: string;
+  online_payments: boolean;
+};
+
+export function useOrganization(signedIn = true) {
+  const [organization, setOrganization] = useState<Organization | null>();
+  useEffect(() => {
+    if (!signedIn) return;
+    let active = true;
+    async function load() {
+      const { data, error } = await supabase
+        .from('organizations')
+        .select('id,name,receipt_footer,online_payments')
+        .maybeSingle();
+      if (active && !error) setOrganization(data);
+    }
+    load();
+    window.addEventListener(changed, load);
+    return () => {
+      active = false;
+      window.removeEventListener(changed, load);
+      setOrganization(undefined);
+    };
+  }, [signedIn]);
+  return organization;
+}
+
+export function organizationChanged() {
+  window.dispatchEvent(new Event(changed));
+}

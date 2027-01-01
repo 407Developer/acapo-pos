@@ -1,14 +1,21 @@
 import { initializeTransaction, creditReference } from '@/lib/paystack';
-import { ApiError, errorResponse, requireStaff } from '@/lib/server-auth';
+import {
+  ApiError,
+  errorResponse,
+  requireOnlinePayments,
+  requireStaff,
+} from '@/lib/server-auth';
 export const runtime = 'nodejs';
 export async function POST(request: Request) {
   try {
-    const { db } = await requireStaff(request);
+    const { db, profile } = await requireStaff(request);
+    await requireOnlinePayments(db, profile.organization_id);
     const { credit_sale_id } = await request.json();
     const { data: sale } = await db
       .from('credit_sales')
       .select('*')
       .eq('id', credit_sale_id)
+      .eq('organization_id', profile.organization_id)
       .single();
     if (!sale || sale.status !== 'outstanding')
       throw new ApiError('Outstanding credit sale not found', 404);

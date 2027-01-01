@@ -98,6 +98,7 @@ beforeEach(() => {
         created_at: '2020-01-03T10:00:00Z',
       },
     ],
+    organizations: [{ id: 'org1', online_payments: true }],
     user_profiles: [
       { id: 'u1', full_name: 'Chidi' },
       { id: 'u2', full_name: 'Efe' },
@@ -126,7 +127,7 @@ beforeEach(() => {
                 if (table === 'credit_sales') filters.push([method, ...args]);
                 if (method === 'eq' && args[0] === 'id')
                   rows = rows.filter((row) => row.id === args[1]);
-                if (method === 'single') single = true;
+                if (['single', 'maybeSingle'].includes(method)) single = true;
                 return query;
               },
       },
@@ -349,9 +350,7 @@ it('shows the new stock in the sale form after goods come back', async () => {
   tables.products = [
     { id: 'rice', name: 'Rice', sell_price: 100, stock_quantity: 6 },
   ];
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Record return' }),
-  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Record return' }));
   expect(
     await screen.findByRole('option', { name: /Rice.*Stock: 6/ }),
   ).toBeInTheDocument();
