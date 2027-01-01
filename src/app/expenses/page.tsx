@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useOrganization } from '@/lib/use-organization';
 import { AlertCircle } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
+import { Field } from '@/components/Field';
 import BankDetails, { type BankDetailsValue } from '@/components/BankDetails';
 
 type Expense = {
@@ -159,28 +160,27 @@ export default function ExpensesPage() {
           Request Expense Payment
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
-          <input
+          <Field
+            label="Category"
+            placeholder="e.g. Rent, Fuel"
             type="text"
-            placeholder="Category (e.g. Rent, Fuel)"
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          <input
+          <Field
+            label="Description"
             type="text"
-            placeholder="Description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
-          <input
+          <Field
+            label="Amount (₦)"
+            inputMode="decimal"
             type="number"
             min="0"
             step="0.01"
-            placeholder="Amount (₦)"
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
         {organization?.online_payments && (

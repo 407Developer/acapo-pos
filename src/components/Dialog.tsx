@@ -52,7 +52,7 @@ export function Dialog({
       {error && (
         <p
           role="alert"
-          className="p-3 rounded-lg text-sm bg-red-100 text-red-800"
+          className="sticky top-0 z-10 p-3 rounded-lg text-sm bg-red-100 text-red-800"
         >
           {error}
         </p>
