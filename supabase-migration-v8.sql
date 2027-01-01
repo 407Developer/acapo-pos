@@ -14,6 +14,8 @@ DO $$ DECLARE first_org UUID; tab TEXT; BEGIN
   IF EXISTS(SELECT 1 FROM user_profiles) THEN
     INSERT INTO organizations(name,receipt_footer,online_payments)
       VALUES('Jobon Ltd','Quality Materials, Trusted Service',true) RETURNING id INTO first_org;
+  ELSIF EXISTS(SELECT 1 FROM audit_trail WHERE table_name<>'accounts' OR action<>'INSERT') THEN
+    RAISE EXCEPTION 'This database has records but no staff. Add the staff member who owns them, then run v8 again.';
   ELSE
     DELETE FROM accounts WHERE balance=0;
     DELETE FROM audit_trail;

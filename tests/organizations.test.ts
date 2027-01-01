@@ -144,6 +144,27 @@ it('a new installation has no organization until somebody registers', async () =
   await fresh.close();
 });
 
+it('refuses to guess who owns old records when no staff are left', async () => {
+  const old = await emptyDatabase();
+  for (const name of [...firstMigrations, ...currentMigrations.slice(0, -1)])
+    await old.exec(migrationSql(name));
+  await old.query('INSERT INTO auth.users(id) VALUES($1)', [owner]);
+  await old.query(
+    "INSERT INTO user_profiles(id,full_name,role,pin_hash) VALUES($1,'Ada','admin','hash')",
+    [owner],
+  );
+  await old.query('DELETE FROM user_profiles');
+  const records = async () =>
+    (await old.query('SELECT id FROM audit_trail ORDER BY id')).rows;
+  const before = await records();
+  await expect(
+    old.exec(migrationSql(currentMigrations.at(-1)!)),
+  ).rejects.toThrow(/records but no staff/);
+  await old.exec('ROLLBACK');
+  expect(await records()).toEqual(before);
+  await old.close();
+});
+
 describe('two organizations', () => {
   let first: string;
   let org: string;
