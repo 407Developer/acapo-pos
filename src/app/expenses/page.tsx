@@ -3,6 +3,7 @@ import { Button, PageSkeleton } from '@/components/Loading';
 
 import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
+import { useOrganization } from '@/lib/use-organization';
 import { AlertCircle } from 'lucide-react';
 import { twMerge } from 'tailwind-merge';
 import BankDetails, { type BankDetailsValue } from '@/components/BankDetails';
@@ -17,6 +18,7 @@ type Expense = {
 };
 
 export default function ExpensesPage() {
+  const organization = useOrganization();
   const [pageLoading, setPageLoading] = useState(true);
   const [pageError, setPageError] = useState('');
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -181,14 +183,16 @@ export default function ExpensesPage() {
             className="border border-gray-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
-        <label className="flex items-center gap-3 mb-4">
-          <input
-            type="checkbox"
-            checked={useBank}
-            onChange={(e) => setUseBank(e.target.checked)}
-          />
-          Pay via Paystack after approval
-        </label>
+        {organization?.online_payments && (
+          <label className="flex items-center gap-3 mb-4">
+            <input
+              type="checkbox"
+              checked={useBank}
+              onChange={(e) => setUseBank(e.target.checked)}
+            />
+            Pay via Paystack after approval
+          </label>
+        )}
         {useBank && (
           <div className="mb-4">
             <BankDetails value={bank} onChange={setBank} />
