@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
 
-const changed = 'organization-changed';
+export const ORGANIZATION_CHANGED = 'organization-changed';
 
 type Organization = {
   id: string;
@@ -25,10 +25,10 @@ export function useOrganization(viewer: string | boolean = true) {
       if (active && !error) setOrganization(data);
     }
     load();
-    window.addEventListener(changed, load);
+    window.addEventListener(ORGANIZATION_CHANGED, load);
     return () => {
       active = false;
-      window.removeEventListener(changed, load);
+      window.removeEventListener(ORGANIZATION_CHANGED, load);
       setOrganization(undefined);
     };
   }, [viewer]);
@@ -36,5 +36,5 @@ export function useOrganization(viewer: string | boolean = true) {
 }
 
 export function organizationChanged() {
-  window.dispatchEvent(new Event(changed));
+  window.dispatchEvent(new Event(ORGANIZATION_CHANGED));
 }

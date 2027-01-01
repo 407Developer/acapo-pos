@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { supabase } from './supabase';
+import { ORGANIZATION_CHANGED } from './use-organization';
 
 export function useRole(viewer: string | boolean = true) {
   const [role, setRole] = useState<string | null>(null);
@@ -9,12 +10,14 @@ export function useRole(viewer: string | boolean = true) {
     if (!viewer) return;
     let active = true;
     async function load() {
-      const { data } = await supabase.rpc('app_role');
-      if (active) setRole(data);
+      const { data, error } = await supabase.rpc('app_role');
+      if (active && !error) setRole(data);
     }
     load();
+    window.addEventListener(ORGANIZATION_CHANGED, load);
     return () => {
       active = false;
+      window.removeEventListener(ORGANIZATION_CHANGED, load);
       setRole(null);
     };
   }, [viewer]);

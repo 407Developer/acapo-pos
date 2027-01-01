@@ -120,3 +120,14 @@ it('shows other staff the team without any controls', async () => {
   expect(screen.queryByRole('button')).not.toBeInTheDocument();
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 });
+
+it('hides the controls as soon as an admin gives up that role', async () => {
+  render(<SettingsPage />);
+  const ownRole = await screen.findByLabelText('Role of Ada');
+  role = 'cashier';
+  fireEvent.change(ownRole, { target: { value: 'cashier' } });
+  await waitFor(() =>
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument(),
+  );
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+});
